@@ -28,6 +28,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
       : Promise.resolve({ data: null, error: null }),
   ]);
   const askGender = user.role === "member" && !genderRes.error && !genderRes.data?.gender;
+  if (genderRes.error) {
+    // Shows in Vercel logs: usually means migration 030 is not run, or the table is not granted to the API
+    console.error("[gender prompt] could not read user_private:", genderRes.error.message);
+  }
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
