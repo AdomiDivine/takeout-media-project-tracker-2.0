@@ -60,7 +60,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
 
     setLoading(false);
     if (insertError) { setError(insertError.message); return; }
-    logActivity({ action: `Created brand "${name}"` });
+    logActivity({ action: `Created SBU "${name}"` });
     reset(); onCreated();
   }
 
@@ -68,7 +68,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
     <Dialog open={open} onOpenChange={(o) => { if (!o) { reset(); onClose(); } }}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>New Brand</DialogTitle>
+          <DialogTitle>New SBU</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="flex justify-center">
@@ -82,7 +82,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="brand-name">Brand name *</Label>
+            <Label htmlFor="brand-name">SBU name *</Label>
             <Input
               id="brand-name"
               placeholder="e.g. TM Foundation"
@@ -96,7 +96,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
             <Label htmlFor="brand-desc">Description <span className="text-muted-foreground">(optional)</span></Label>
             <Textarea
               id="brand-desc"
-              placeholder="What is this brand about?"
+              placeholder="What does this SBU do?"
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={3}
@@ -105,7 +105,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="brand-manager">Brand Manager <span className="text-muted-foreground">(optional)</span></Label>
+            <Label htmlFor="brand-manager">SBU Manager <span className="text-muted-foreground">(optional)</span></Label>
             <Select value={brandManagerId || "none"} onValueChange={(v) => setBrandManagerId(!v || v === "none" ? "" : v)}>
               <SelectTrigger id="brand-manager" className="w-full">
                 <SelectValue placeholder="No manager">
@@ -126,7 +126,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
           <div className="flex gap-2 pt-1">
             <Button type="button" variant="outline" className="flex-1" onClick={() => { reset(); onClose(); }}>Cancel</Button>
             <Button type="submit" className="flex-1 bg-brand hover:bg-brand/90 text-white" disabled={loading}>
-              {loading ? "Creating…" : "Create brand"}
+              {loading ? "Creating…" : "Create SBU"}
             </Button>
           </div>
         </form>

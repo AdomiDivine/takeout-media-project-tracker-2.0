@@ -2,20 +2,34 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Building2, FolderOpen, Plus, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Building2, FolderOpen, Plus, Pencil, Trash2, Users, CheckSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { format } from "date-fns";
 import NewProjectModal from "@/components/projects/NewProjectModal";
 import EditBrandModal from "@/components/brands/EditBrandModal";
-import type { Brand, Project } from "@/types";
+import { withoutOthersScheduled } from "@/lib/task-scheduling";
+import { cn } from "@/lib/utils";
+import type { Brand, Project, Task, User } from "@/types";
+
+const STATUS_STYLE: Record<string, string> = {
+  scheduled: "text-muted-foreground",
+  pending: "text-muted-foreground",
+  in_progress: "text-status-in-progress",
+  completed: "text-status-completed",
+  overdue: "text-status-overdue",
+};
 
 export default function BrandPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [brand, setBrand] = useState<Brand | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  // People in this SBU, and their tasks that aren't under a project
+  const [people, setPeople] = useState<User[]>([]);
+  const [looseTasks, setLooseTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState("");
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -36,6 +50,20 @@ export default function BrandPage() {
     if (brandData) setBrand(brandData as Brand);
     if (projectsData) setProjects(projectsData as Project[]);
     if (profile) setUserRole(profile.role);
+
+    // (errors quietly until migration 033 adds users.brand_id)
+    const { data: peopleData } = await supabase.from("users").select("*").eq("brand_id", id).order("name");
+    const members = (peopleData ?? []) as User[];
+    setPeople(members);
+    if (members.length > 0) {
+      const { data: taskData } = await supabase.from("tasks").select("*")
+        .is("project_id", null).is("deleted_at", null)
+        .in("created_by", members.map(m => m.id))
+        .order("deadline");
+      setLooseTasks(user ? withoutOthersScheduled((taskData ?? []) as Task[], user.id) : []);
+    } else {
+      setLooseTasks([]);
+    }
     setLoading(false);
   }
 
@@ -66,9 +94,9 @@ export default function BrandPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground">
         <Building2 size={40} className="opacity-30" />
-        <p className="text-sm">Brand not found.</p>
+        <p className="text-sm">SBU not found.</p>
         <button onClick={() => router.push("/brands")} className="text-sm text-brand hover:underline">
-          Back to Brands
+          Back to SBUs
         </button>
       </div>
     );
@@ -80,7 +108,7 @@ export default function BrandPage() {
         onClick={() => router.push("/brands")}
         className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
-        <ArrowLeft size={15} /> Back to Brands
+        <ArrowLeft size={15} /> Back to SBUs
       </button>
 
       {/* Brand header */}
@@ -144,7 +172,7 @@ export default function BrandPage() {
         {projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
             <FolderOpen size={32} className="opacity-30" />
-            <p className="text-sm">No projects under this brand yet.</p>
+            <p className="text-sm">No projects under this SBU yet.</p>
             {canManage && (
               <Button size="sm" variant="outline" onClick={() => setNewProjectOpen(true)}>Add a project</Button>
             )}
@@ -185,6 +213,57 @@ export default function BrandPage() {
           </div>
         )}
       </div>
+
+      {/* People in this SBU */}
+      <div className="space-y-3">
+        <h3 className="font-semibold text-sm">People <span className="text-muted-foreground font-normal">({people.length})</span></h3>
+        {people.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
+            <Users size={28} className="opacity-30" />
+            <p className="text-sm">Nobody has picked this SBU yet.</p>
+          </div>
+        ) : (
+          <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
+            {people.map(p => (
+              <Link key={p.id} href={`/members/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors">
+                <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                  {p.avatar_url
+                    ? <img src={p.avatar_url} alt={p.name} className="w-full h-full object-cover" />
+                    : <span className="text-[11px] font-bold text-brand">{p.name[0]}</span>}
+                </div>
+                <p className="text-sm font-medium truncate flex-1">{p.name}</p>
+                <p className="text-xs text-muted-foreground truncate">{p.job_title || ""}</p>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Tasks with no project (People Ops, Finance...) */}
+      {(brand.projects_optional || looseTasks.length > 0) && (
+        <div className="space-y-3">
+          <h3 className="font-semibold text-sm">Tasks without a project <span className="text-muted-foreground font-normal">({looseTasks.length})</span></h3>
+          {looseTasks.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
+              <CheckSquare size={28} className="opacity-30" />
+              <p className="text-sm">No tasks without a project yet.</p>
+            </div>
+          ) : (
+            <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
+              {looseTasks.map(task => (
+                <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <p className="text-sm font-medium truncate flex-1">{task.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{people.find(p => p.id === task.created_by)?.name ?? ""}</p>
+                  <p className="text-xs text-muted-foreground whitespace-nowrap">Due {format(new Date(task.deadline + "T00:00:00"), "MMM d")}</p>
+                  <p className={cn("text-xs font-medium capitalize whitespace-nowrap w-20 text-right", STATUS_STYLE[task.status] ?? "text-muted-foreground")}>
+                    {task.status.replace("_", " ")}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <NewProjectModal
         open={newProjectOpen}

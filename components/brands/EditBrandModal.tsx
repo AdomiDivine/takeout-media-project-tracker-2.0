@@ -22,6 +22,8 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [brandManagerId, setBrandManagerId] = useState("");
+  // People Ops / Finance style SBUs: tasks don't have to be under a project
+  const [projectsOptional, setProjectsOptional] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -32,6 +34,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
     setName(brand.name);
     setDescription(brand.description ?? "");
     setBrandManagerId(brand.brand_manager_id ?? "");
+    setProjectsOptional(!!brand.projects_optional);
     setAvatarUrl(brand.avatar_url ?? "");
     setError("");
 
@@ -56,6 +59,8 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
         description: description || null,
         avatar_url: avatarUrl || null,
         brand_manager_id: brandManagerId || null,
+        // Only send it once the database has the column (migration 033)
+        ...("projects_optional" in brand ? { projects_optional: projectsOptional } : {}),
       })
       .eq("id", brand.id)
       .select("*, brand_manager:users!brand_manager_id(id,name,email,role,avatar_url,created_at)")
@@ -70,7 +75,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Edit Brand</DialogTitle>
+          <DialogTitle>Edit SBU</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-2">
           <div className="flex justify-center">
@@ -84,7 +89,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit-brand-name">Brand name *</Label>
+            <Label htmlFor="edit-brand-name">SBU name *</Label>
             <Input
               id="edit-brand-name"
               value={name}
@@ -97,7 +102,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
             <Label htmlFor="edit-brand-desc">Description <span className="text-muted-foreground">(optional)</span></Label>
             <Textarea
               id="edit-brand-desc"
-              placeholder="What is this brand about?"
+              placeholder="What does this SBU do?"
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={3}
@@ -106,7 +111,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit-brand-manager">Brand Manager <span className="text-muted-foreground">(optional)</span></Label>
+            <Label htmlFor="edit-brand-manager">SBU Manager <span className="text-muted-foreground">(optional)</span></Label>
             <Select value={brandManagerId || "none"} onValueChange={(v) => setBrandManagerId(!v || v === "none" ? "" : v)}>
               <SelectTrigger id="edit-brand-manager" className="w-full">
                 <SelectValue placeholder="No manager">
@@ -121,6 +126,17 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
               </SelectContent>
             </Select>
           </div>
+
+          {brand && "projects_optional" in brand && (
+            <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-0.5 accent-brand" checked={projectsOptional}
+                onChange={e => setProjectsOptional(e.target.checked)} />
+              <span>
+                Tasks don&apos;t need a project
+                <span className="block text-xs text-muted-foreground">For teams like People Ops and Finance. People in this SBU can add tasks with or without a project.</span>
+              </span>
+            </label>
+          )}
 
           {error && <p className="text-sm text-status-overdue">{error}</p>}
 

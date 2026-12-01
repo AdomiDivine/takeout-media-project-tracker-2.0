@@ -19,6 +19,8 @@ import NotificationsSection from "@/components/settings/NotificationsSection";
 import SessionsSection from "@/components/settings/SessionsSection";
 import { cn } from "@/lib/utils";
 import { fetchGenders, GENDER_OPTIONS, saveMyGender, type Gender } from "@/lib/gender";
+import { fetchSbus, type Sbu } from "@/lib/sbu";
+import { SbuSelect } from "@/components/ui/sbu-select";
 import type { User } from "@/types";
 
 const roleLabels: Record<string, string> = {
@@ -178,6 +180,8 @@ export default function SettingsPage() {
   const [preferredName, setPreferredName] = useState("");
   const [gender, setGender] = useState<Gender | null>(null);
   const [savedGender, setSavedGender] = useState<Gender | null>(null);
+  const [sbus, setSbus] = useState<Sbu[]>([]);
+  const [sbuId, setSbuId] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [fetchLoading, setFetchLoading] = useState(true);
@@ -205,6 +209,8 @@ export default function SettingsPage() {
         if (data.role === "member") {
           const g = (await fetchGenders([data.id]))[data.id] ?? null;
           setGender(g); setSavedGender(g);
+          setSbuId(data.brand_id ?? "");
+          fetchSbus().then(setSbus).catch(() => {});
         }
         setAvatarUrl(data.avatar_url ?? "");
 
@@ -247,6 +253,8 @@ export default function SettingsPage() {
     const updates: Record<string, string | null> = { name, job_title: jobTitle.trim() || null };
     // preferred_name only exists once migration 027 has been run
     if ("preferred_name" in user) updates.preferred_name = preferredName.trim() || null;
+    // Members can move to another SBU (brand_id only exists once migration 033 has been run)
+    if (user.role === "member" && "brand_id" in user && sbuId) updates.brand_id = sbuId;
     const { error: updateError } = await supabase.from("users").update(updates).eq("id", user.id);
     if (updateError) { setLoading(false); setError(updateError.message); return; }
 
@@ -256,7 +264,7 @@ export default function SettingsPage() {
     }
 
     setLoading(false);
-    setUser(prev => prev ? { ...prev, name, job_title: jobTitle.trim() || null, preferred_name: preferredName.trim() || null } : prev);
+    setUser(prev => prev ? { ...prev, name, job_title: jobTitle.trim() || null, preferred_name: preferredName.trim() || null, ...(updates.brand_id ? { brand_id: updates.brand_id } : {}) } : prev);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
@@ -400,6 +408,13 @@ export default function SettingsPage() {
                 <Input id="settings-job-title" className={FIELD} placeholder="e.g. Graphic Designer"
                   value={jobTitle} onChange={e => setJobTitle(e.target.value)} />
               </SettingRow>
+              {user?.role === "member" && user && "brand_id" in user && (
+                <SettingRow label="SBU" description="The team you work in. If you move, your tasks and reports move with you." htmlFor="settings-sbu">
+                  <div className={FIELD}>
+                    <SbuSelect id="settings-sbu" value={sbuId} onChange={setSbuId} sbus={sbus} />
+                  </div>
+                </SettingRow>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-4">
                 {error && <p className="text-sm text-status-overdue mr-auto">{error}</p>}

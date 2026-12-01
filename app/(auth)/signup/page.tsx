@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -12,9 +12,14 @@ import { AvatarPicker, uploadAvatarForCurrentUser } from "@/components/ui/avatar
 import { PasswordInput, PasswordStrength, isPasswordAcceptable, MIN_PASSWORD_LENGTH } from "@/components/ui/password-field";
 import { GenderChoice } from "@/components/ui/gender-choice";
 import { saveMyGender, type Gender } from "@/lib/gender";
+import { SbuSelect } from "@/components/ui/sbu-select";
+import { fetchSbus, saveMySbu, type Sbu } from "@/lib/sbu";
 
 export default function SignupPage() {
   const router = useRouter();
+  const [sbus, setSbus] = useState<Sbu[]>([]);
+  const [sbuId, setSbuId] = useState("");
+  useEffect(() => { fetchSbus().then(setSbus).catch(() => {}); }, []);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [jobTitle, setJobTitle] = useState("");
@@ -31,6 +36,7 @@ export default function SignupPage() {
     setTriedSubmit(true);
 
     if (!photo) { setError("Please add a profile photo."); return; }
+    if (sbus.length > 0 && !sbuId) { setError("Please choose your SBU."); return; }
     if (!gender) { setError("Please choose your gender."); return; }
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
 
@@ -40,7 +46,7 @@ export default function SignupPage() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name, job_title: jobTitle.trim(), gender } },
+      options: { data: { name, job_title: jobTitle.trim(), gender, sbu_id: sbuId || undefined } },
     });
 
     if (error) {
@@ -61,6 +67,7 @@ export default function SignupPage() {
       // Save the job title and photo on the new profile
       await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", data.user.id);
       await saveMyGender(gender).catch(() => {}); // also saved by the database on sign-up
+      if (sbuId) await saveMySbu(sbuId).catch(() => {}); // same
       try {
         await uploadAvatarForCurrentUser(photo);
       } catch {
@@ -108,6 +115,12 @@ export default function SignupPage() {
               autoComplete="organization-title"
             />
           </div>
+          {sbus.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="sbu">SBU you&apos;re joining</Label>
+              <SbuSelect id="sbu" value={sbuId} onChange={setSbuId} sbus={sbus} invalid={triedSubmit} />
+            </div>
+          )}
           <div className="space-y-2">
             <Label>Gender</Label>
             <GenderChoice value={gender} onChange={setGender} invalid={triedSubmit} />

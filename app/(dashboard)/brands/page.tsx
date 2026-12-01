@@ -37,10 +37,10 @@ export default function BrandsPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">All Brands</h2>
+        <h2 className="text-lg font-semibold">All SBUs</h2>
         {canCreate && (
           <Button onClick={() => setModalOpen(true)} size="sm" className="bg-brand hover:bg-brand/90 text-white gap-1.5">
-            <Plus size={16} /> New Brand
+            <Plus size={16} /> New SBU
           </Button>
         )}
       </div>
@@ -52,9 +52,9 @@ export default function BrandsPage() {
       ) : brands.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
           <Building2 size={40} className="opacity-30" />
-          <p className="text-sm">No brands yet.</p>
+          <p className="text-sm">No SBUs yet.</p>
           {canCreate && (
-            <Button size="sm" variant="outline" onClick={() => setModalOpen(true)}>Create your first brand</Button>
+            <Button size="sm" variant="outline" onClick={() => setModalOpen(true)}>Create your first SBU</Button>
           )}
         </div>
       ) : (

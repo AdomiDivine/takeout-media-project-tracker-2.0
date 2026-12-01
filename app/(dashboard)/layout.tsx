@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Sidebar from "@/components/layout/Sidebar";
 import TopNav from "@/components/layout/TopNav";
-import GenderPrompt from "@/components/layout/GenderPrompt";
+import OnboardingPrompt from "@/components/layout/OnboardingPrompt";
 import type { User, Project, Brand } from "@/types";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -28,6 +28,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       : Promise.resolve({ data: null, error: null }),
   ]);
   const askGender = user.role === "member" && !genderRes.error && !genderRes.data?.gender;
+  // Members not yet placed in an SBU (only once migration 033 has added the column)
+  const askSbu = user.role === "member" && "brand_id" in user && !user.brand_id;
   if (genderRes.error) {
     // Shows in Vercel logs: usually means migration 030 is not run, or the table is not granted to the API
     console.error("[gender prompt] could not read user_private:", genderRes.error.message);
@@ -45,7 +47,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <main className="flex-1 overflow-y-auto p-6">
           {children}
         </main>
-        {askGender && <GenderPrompt initiallyOpen />}
+        {(askSbu || askGender) && <OnboardingPrompt askSbu={askSbu} askGender={askGender} />}
       </div>
     </div>
   );

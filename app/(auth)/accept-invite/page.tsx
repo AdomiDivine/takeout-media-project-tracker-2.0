@@ -13,6 +13,8 @@ import { AvatarPicker, uploadAvatarForCurrentUser } from "@/components/ui/avatar
 import { PasswordInput, PasswordMatch, PasswordStrength, isPasswordAcceptable, MIN_PASSWORD_LENGTH } from "@/components/ui/password-field";
 import { GenderChoice } from "@/components/ui/gender-choice";
 import { saveMyGender, type Gender } from "@/lib/gender";
+import { SbuSelect } from "@/components/ui/sbu-select";
+import { fetchSbus, saveMySbu, type Sbu } from "@/lib/sbu";
 
 // Landing page for the link in an invite email (/accept-invite?token_hash=...).
 // The one-time token is only used when the person submits, so email link
@@ -27,6 +29,10 @@ export default function AcceptInvitePage() {
   const [jobTitle, setJobTitle] = useState("");
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [gender, setGender] = useState<Gender | null>(null);
+  // Members pick their SBU here (admins are placed by being made an SBU's manager)
+  const [sbus, setSbus] = useState<Sbu[]>([]);
+  const [sbuId, setSbuId] = useState("");
+  useEffect(() => { fetchSbus().then(setSbus).catch(() => {}); }, []);
   // Invite links for members carry ?member=1 (admins aren't asked for gender)
   const [isMemberInvite, setIsMemberInvite] = useState(false);
   // True when they already opened their invite (signed in) but haven't finished setting up
@@ -54,6 +60,7 @@ export default function AcceptInvitePage() {
     e.preventDefault();
     setTriedSubmit(true);
     if (!photo) { setError("Please add a profile photo."); return; }
+    if (isMemberInvite && sbus.length > 0 && !sbuId) { setError("Please choose your SBU."); return; }
     if (isMemberInvite && !gender) { setError("Please choose your gender."); return; }
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
     if (password !== confirm) { setError("Passwords do not match."); return; }
@@ -83,6 +90,7 @@ export default function AcceptInvitePage() {
     if (updated.user) await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", updated.user.id);
     try { await uploadAvatarForCurrentUser(photo); } catch { /* they can add it later in Settings */ }
     if (isMemberInvite && gender) await saveMyGender(gender).catch(() => {});
+    if (isMemberInvite && sbuId) await saveMySbu(sbuId).catch(() => {});
 
     // Setup finished: let them into the app
     const finish = await fetch("/api/account/finish-setup", { method: "POST" });
@@ -131,6 +139,12 @@ export default function AcceptInvitePage() {
             <Input id="job-title" placeholder="e.g. Graphic Designer" value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)} required autoComplete="organization-title" />
           </div>
+          {isMemberInvite && sbus.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="sbu">SBU you&apos;re joining</Label>
+              <SbuSelect id="sbu" value={sbuId} onChange={setSbuId} sbus={sbus} invalid={triedSubmit} />
+            </div>
+          )}
           {isMemberInvite && (
             <div className="space-y-2">
               <Label>Gender</Label>

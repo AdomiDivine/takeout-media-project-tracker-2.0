@@ -123,15 +123,15 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit-proj-brand">Brand <span className="text-muted-foreground">(optional)</span></Label>
+            <Label htmlFor="edit-proj-brand">SBU <span className="text-muted-foreground">(optional)</span></Label>
             <Select value={brandId || "none"} onValueChange={(v) => setBrandId(!v || v === "none" ? "" : v)}>
               <SelectTrigger id="edit-proj-brand" className="w-full">
-                <SelectValue placeholder="No brand">
-                  {brandId ? brands.find(b => b.id === brandId)?.name : "No brand"}
+                <SelectValue placeholder="No SBU">
+                  {brandId ? brands.find(b => b.id === brandId)?.name : "No SBU"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">— No brand —</SelectItem>
+                <SelectItem value="none">— No SBU —</SelectItem>
                 {brands.map(b => (
                   <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
                 ))}

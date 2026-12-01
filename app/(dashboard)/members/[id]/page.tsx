@@ -201,16 +201,16 @@ export default function MemberDetailPage() {
           <p className="text-xs text-muted-foreground mt-0.5">
             {deactivated
               ? `What ${member.name.split(" ")[0]} worked on before their account was deactivated.`
-              : "Brands and projects this person has worked on."}
+              : "SBUs and projects this person has worked on."}
           </p>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-5">
           <div className="space-y-2">
             <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-              Brands worked on ({brandsWorkedOn.length})
+              SBUs worked on ({brandsWorkedOn.length})
             </p>
-            {brandsWorkedOn.length === 0 && <p className="text-xs text-muted-foreground">No brands yet</p>}
+            {brandsWorkedOn.length === 0 && <p className="text-xs text-muted-foreground">No SBUs yet</p>}
             <div className="flex flex-wrap gap-1.5">
               {brandsWorkedOn.map(b => (
                 <Link key={b.id} href={`/brands/${b.id}`}

@@ -60,7 +60,7 @@ export default function DeleteAccountSection() {
           </DialogHeader>
 
           <div className="text-sm space-y-1.5">
-            <p><span className="font-medium">Kept:</span> tasks, projects and brands you created stay with the team.</p>
+            <p><span className="font-medium">Kept:</span> tasks, projects and SBUs you created stay with the team.</p>
             <p><span className="font-medium">Removed:</span> your login, task assignments, comments, notifications and learning records.</p>
           </div>
 

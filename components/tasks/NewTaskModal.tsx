@@ -39,6 +39,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [userRole, setUserRole] = useState("");
+  // People Ops / Finance (SBUs with "tasks don't need a project") and super admins can skip the project
+  const [projectOptional, setProjectOptional] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -49,11 +51,19 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       const [{ data: users }, { data: proj }, { data: profile }] = await Promise.all([
         supabase.from("users").select("*").order("name"),
         defaultProjectId ? { data: null } : supabase.from("projects").select("*").eq("status", "active").order("name"),
-        user ? supabase.from("users").select("role").eq("id", user.id).single() : Promise.resolve({ data: null }),
+        user ? supabase.from("users").select("*").eq("id", user.id).single() : Promise.resolve({ data: null }),
       ]);
       if (users) setAllUsers(users as User[]);
       if (proj) setProjects(proj as Project[]);
-      if (profile) setUserRole(profile.role);
+      if (profile) {
+        setUserRole(profile.role);
+        let optional = profile.role === "super_admin";
+        if (!optional && profile.brand_id) {
+          const { data: sbu } = await supabase.from("brands").select("*").eq("id", profile.brand_id).maybeSingle();
+          optional = !!sbu?.projects_optional;
+        }
+        setProjectOptional(optional);
+      }
     }
     fetchData();
   }, [open, defaultProjectId]);
@@ -76,8 +86,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // Project is required for now; People Ops / Finance will get it as optional once SBUs exist
-    if (!projectId) { setError("Please select a project."); return; }
+    if (!projectId && !projectOptional) { setError("Please select a project."); return; }
     setError(""); setLoading(true);
 
     const supabase = createClient();
@@ -89,7 +98,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     const row = {
       name,
       description: description || null,
-      project_id: projectId || null, // optional: e.g. People Ops or Finance work
+      project_id: projectId || null, // empty only for People Ops / Finance / super admins
       start_date: startDate,
       deadline,
       priority,
@@ -179,14 +188,17 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
           {!defaultProjectId && (
             <div className="space-y-2">
-              <Label htmlFor="project">Project *</Label>
-              <Select value={projectId} onValueChange={(v) => setProjectId(v ?? "")}>
+              <Label htmlFor="project">
+                Project {projectOptional ? <span className="text-muted-foreground font-normal">(optional)</span> : "*"}
+              </Label>
+              <Select value={projectId} onValueChange={(v) => setProjectId(!v || v === "none" ? "" : v)}>
                 <SelectTrigger id="project" className="w-full">
-                  <SelectValue placeholder="Select a project">
+                  <SelectValue placeholder={projectOptional ? "No project" : "Select a project"}>
                     {projectId ? projects.find(p => p.id === projectId)?.name : undefined}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
+                  {projectOptional && <SelectItem value="none" label="No project">No project</SelectItem>}
                   {projects.map(p => (
                     <SelectItem key={p.id} value={p.id} label={p.name}>{p.name}</SelectItem>
                   ))}

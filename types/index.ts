@@ -28,6 +28,8 @@ export interface User {
   // Added in migration 027 — optional so the app still works before it's applied
   preferred_name?: string | null;
   notification_prefs?: NotificationPrefs | null;
+  // Added in migration 033: the SBU this person belongs to (one SBU per person)
+  brand_id?: string | null;
 }
 
 export interface Brand {
@@ -39,6 +41,8 @@ export interface Brand {
   brand_manager_id: string | null;
   created_at: string;
   brand_manager?: User;
+  // Added in migration 033: tasks in this SBU don't need a project (People Ops, Finance)
+  projects_optional?: boolean;
 }
 
 export interface Project {

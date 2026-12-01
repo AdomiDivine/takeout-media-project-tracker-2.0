@@ -21,7 +21,7 @@ interface SidebarProps {
 const adminNavItems = [
   { label: "Dashboard",     href: "/dashboard",  icon: LayoutDashboard },
   { label: "Members",       href: "/members",    icon: Users },
-  { label: "Brands",        href: "/brands",     icon: Building2 },
+  { label: "SBUs",        href: "/brands",     icon: Building2 },
   { label: "Projects",      href: "/projects",   icon: FolderOpen },
   { label: "Tasks",         href: "/tasks",      icon: CheckSquare },
   { label: "Learning Path", href: "/learning",   icon: GraduationCap },
@@ -33,7 +33,7 @@ const adminNavItems = [
 const userNavItems = [
   { label: "Dashboard",     href: "/dashboard",  icon: LayoutDashboard },
   { label: "My Tasks",      href: "/tasks",      icon: CheckSquare },
-  { label: "Brands",        href: "/brands",     icon: Building2 },
+  { label: "SBUs",        href: "/brands",     icon: Building2 },
   { label: "Schedule",      href: "/calendar",   icon: Calendar },
   { label: "Activity",      href: "/activity",   icon: Activity },
   { label: "Learning Path", href: "/learning",   icon: GraduationCap },
@@ -134,7 +134,7 @@ export default function Sidebar({ user, brands, projects }: SidebarProps) {
             onClick={() => setBrandsOpen(!brandsOpen)}
             className="flex items-center justify-between w-full px-2 mb-2"
           >
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Brands</p>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">SBUs</p>
             {brandsOpen
               ? <ChevronDown size={12} className="text-muted-foreground" />
               : <ChevronRight size={12} className="text-muted-foreground" />}

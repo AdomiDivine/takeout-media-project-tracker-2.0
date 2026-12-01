@@ -22,16 +22,19 @@ export default function MembersPage() {
   const [viewerRole, setViewerRole] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [genders, setGenders] = useState<Record<string, Gender>>({});
+  const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
   const { statuses, refresh: refreshStatuses } = useUserStatuses();
 
   const fetchData = useCallback(async () => {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    const [{ data: users }, { data: taskRows }, { data: me }] = await Promise.all([
+    const [{ data: users }, { data: taskRows }, { data: me }, { data: sbuRows }] = await Promise.all([
       supabase.from("users").select("*").in("role", ["member"]).order("name"),
       supabase.from("tasks").select("id, created_by, status").is("deleted_at", null),
       user ? supabase.from("users").select("role").eq("id", user.id).single() : Promise.resolve({ data: null }),
+      supabase.from("brands").select("id, name"),
     ]);
+    setSbuNames(Object.fromEntries((sbuRows ?? []).map(b => [b.id, b.name])));
 
     let tasks = taskRows;
     if (users) setMembers(users as User[]);
@@ -73,7 +76,8 @@ export default function MembersPage() {
   const isAdmin = ["super_admin", "admin"].includes(viewerRole);
   const sorted = activeFirst(members, statuses);
   const deactivatedCount = members.filter(m => statuses[m.id]?.deactivated).length;
-  const cols = "grid-cols-[2fr_1fr_0.7fr_1fr_0.6fr_0.6fr_0.6fr_0.6fr]";
+  const cols = "grid-cols-[2fr_1fr_1fr_0.7fr_1fr_0.6fr_0.6fr_0.6fr_0.6fr]";
+  const unplaced = members.filter(m => "brand_id" in m && !m.brand_id && !statuses[m.id]?.deactivated).length;
 
   return (
     <div className="space-y-5">
@@ -83,6 +87,7 @@ export default function MembersPage() {
           <p className="text-xs text-muted-foreground mt-0.5">
             {members.length - deactivatedCount} active team member{members.length - deactivatedCount !== 1 ? "s" : ""}
             {deactivatedCount > 0 && ` · ${deactivatedCount} deactivated`}
+            {unplaced > 0 && <span className="text-status-overdue"> · {unplaced} not in an SBU yet</span>}
           </p>
         </div>
         {isAdmin && (
@@ -94,10 +99,10 @@ export default function MembersPage() {
       </div>
 
       <div className="bg-card border border-border rounded-xl overflow-x-auto">
-        <div className="min-w-[840px]">
+        <div className="min-w-[960px]">
           {/* Table header */}
           <div className={cn("grid gap-4 px-5 py-3 border-b border-border bg-muted/30", cols)}>
-            {["Member", "Job Title", "Gender", "Last Active"].map(h => (
+            {["Member", "Job Title", "SBU", "Gender", "Last Active"].map(h => (
               <p key={h} className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{h}</p>
             ))}
             {["Total", "Active", "Done", "Overdue"].map(h => (
@@ -147,6 +152,11 @@ export default function MembersPage() {
 
                 {/* Job title */}
                 <p className="text-sm text-muted-foreground truncate">{m.job_title || "—"}</p>
+
+                {/* SBU */}
+                <p className={cn("text-sm truncate", m.brand_id ? "text-muted-foreground" : "text-muted-foreground/50 italic")}>
+                  {m.brand_id ? (sbuNames[m.brand_id] ?? "—") : "brand_id" in m ? "Not picked yet" : "—"}
+                </p>
 
                 {/* Gender */}
                 <p className="text-sm text-muted-foreground">{genderLabel(genders[m.id])}</p>

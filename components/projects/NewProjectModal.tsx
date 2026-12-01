@@ -115,16 +115,16 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="proj-brand">Brand <span className="text-muted-foreground">(optional)</span></Label>
+            <Label htmlFor="proj-brand">SBU <span className="text-muted-foreground">(optional)</span></Label>
           
               <Select value={brandId || "none"} onValueChange={(v) => v && setBrandId(v === "none" ? "" : v)}>
               <SelectTrigger id="proj-brand" className="w-full">
-                <SelectValue placeholder="No brand">
-                  {brandId ? brands.find(b => b.id === brandId)?.name : "No brand"}
+                <SelectValue placeholder="No SBU">
+                  {brandId ? brands.find(b => b.id === brandId)?.name : "No SBU"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">— No brand —</SelectItem>
+                <SelectItem value="none">— No SBU —</SelectItem>
                 {brands.map(b => (
                   <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
                 ))}

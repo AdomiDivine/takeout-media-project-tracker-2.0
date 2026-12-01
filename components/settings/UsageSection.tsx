@@ -136,7 +136,7 @@ export default function UsageSection({ user }: { user: User }) {
   const active = Array.from(new Map([...dueThisPeriod, ...finished].map(t => [t.id, t])).values());
   const byBrand = new Map<string, number>();
   for (const t of active) {
-    const name = (t.project?.brand_id && brands[t.project.brand_id]) || "No brand";
+    const name = (t.project?.brand_id && brands[t.project.brand_id]) || "No SBU";
     byBrand.set(name, (byBrand.get(name) ?? 0) + 1);
   }
   const brandRows = [...byBrand.entries()].sort((a, b) => b[1] - a[1]);
