@@ -76,6 +76,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Project is required for now; People Ops / Finance will get it as optional once SBUs exist
+    if (!projectId) { setError("Please select a project."); return; }
     setError(""); setLoading(true);
 
     const supabase = createClient();
@@ -177,15 +179,14 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
           {!defaultProjectId && (
             <div className="space-y-2">
-              <Label htmlFor="project">Project <span className="text-muted-foreground font-normal">(optional)</span></Label>
-              <Select value={projectId} onValueChange={(v) => setProjectId(!v || v === "none" ? "" : v)}>
+              <Label htmlFor="project">Project *</Label>
+              <Select value={projectId} onValueChange={(v) => setProjectId(v ?? "")}>
                 <SelectTrigger id="project" className="w-full">
-                  <SelectValue placeholder="No project">
+                  <SelectValue placeholder="Select a project">
                     {projectId ? projects.find(p => p.id === projectId)?.name : undefined}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none" label="No project">No project</SelectItem>
                   {projects.map(p => (
                     <SelectItem key={p.id} value={p.id} label={p.name}>{p.name}</SelectItem>
                   ))}
