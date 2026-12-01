@@ -18,6 +18,7 @@ const STATUS_DOT: Record<string, string> = {
   in_progress: "bg-blue-500",
   overdue: "bg-red-500",
   pending: "bg-muted-foreground",
+  scheduled: "bg-muted-foreground/40",
 };
 
 export default function MiniCalendar({ tasks }: Props) {

@@ -9,6 +9,7 @@ import { format, parseISO, startOfWeek, endOfWeek, isWithinInterval } from "date
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { withoutScheduled } from "@/lib/task-scheduling";
 import type { Task, User } from "@/types";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -82,7 +83,7 @@ export default function AdminDashboardShell({ userName, viewerRole }: { userName
       ]);
       setMemberCount(mc ?? 0);
       setProjectCount(pc ?? 0);
-      setTasks(taskData ?? []);
+      setTasks(withoutScheduled(taskData ?? []));
       setMembers((memberData ?? []) as User[]);
       setActivity(activityData ?? []);
       setLoading(false);

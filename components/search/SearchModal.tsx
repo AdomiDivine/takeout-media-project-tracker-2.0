@@ -39,7 +39,9 @@ export default function SearchModal({ open, onClose }: SearchModalProps) {
       supabase.from("tasks").select("*, project:projects(id, name)").ilike("name", `%${q}%`).is("deleted_at", null).limit(6),
       supabase.from("projects").select("*").ilike("name", `%${q}%`).eq("status", "active").limit(4),
     ]);
-    setTasks((taskData ?? []) as Task[]);
+    // Other people's scheduled tasks stay private
+    const { data: { user } } = await supabase.auth.getUser();
+    setTasks(((taskData ?? []) as Task[]).filter(t => t.status !== "scheduled" || t.created_by === user?.id));
     setProjects((projData ?? []) as Project[]);
     setSearching(false);
   }, []);

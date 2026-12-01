@@ -7,6 +7,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { startsLabel } from "@/lib/task-scheduling";
 import type { Task } from "@/types";
 
 interface TaskCardProps {
@@ -79,7 +80,12 @@ export default function TaskCard({ task, currentUserId, isAdmin, onEdit, onDelet
             <MoreVertical size={16} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {task.status === "pending" && (
+            {task.status === "scheduled" && (
+              <DropdownMenuItem onClick={() => onStatusChange?.(task, "pending")}>
+                Move to Pending
+              </DropdownMenuItem>
+            )}
+            {(task.status === "pending" || task.status === "scheduled") && (
               <DropdownMenuItem onClick={() => onStatusChange?.(task, "in_progress")}>
                 Move to In Progress
               </DropdownMenuItem>
@@ -106,6 +112,13 @@ export default function TaskCard({ task, currentUserId, isAdmin, onEdit, onDelet
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* Scheduled: when it starts */}
+      {task.status === "scheduled" && (
+        <p className="text-xs text-muted-foreground">
+          {startsLabel((task as Task & { start_date?: string | null }).start_date)} · only you can see this until then
+        </p>
+      )}
 
       {/* Deadline */}
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

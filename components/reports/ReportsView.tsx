@@ -15,6 +15,7 @@ import {
   startOfMonth, startOfQuarter, startOfYear, isAfter,
 } from "date-fns";
 import { cn } from "@/lib/utils";
+import { withoutScheduled } from "@/lib/task-scheduling";
 
 type ReportView   = "overview" | "weekly";
 type DateRange    = "all" | "month" | "quarter" | "year";
@@ -83,7 +84,9 @@ function getRangeStart(range: DateRange): Date | null {
 
 // Shared by the admin Reports page and the Reports tab in members' Settings
 export default function ReportsView({ title = "Reports" }: { title?: string }) {
-  const { tasks: allTasks, loading } = useTasks();
+  const { tasks: fetchedTasks, loading } = useTasks();
+  // Reports only count tasks that have started (Scheduled ones aren't due yet)
+  const allTasks = withoutScheduled(fetchedTasks);
   const { projects } = useProjects();
   const [exporting, setExporting]   = useState(false);
   const [view, setView]             = useState<ReportView>("overview");

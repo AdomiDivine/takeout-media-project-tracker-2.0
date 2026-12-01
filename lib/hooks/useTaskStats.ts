@@ -18,13 +18,15 @@ export function useTaskStats() {
     const res = await window.fetch("/api/tasks/mine");
     if (!res.ok) { setLoading(false); return; }
     const allTasks = ((await res.json()) as Task[]).filter(t => !t.deleted_at);
+    // Progress numbers leave out Scheduled tasks (they haven't started yet)
+    const counted = allTasks.filter(t => t.status !== "scheduled");
 
     const newStats: TaskStats = {
-      total: allTasks.length,
-      completed: allTasks.filter(t => t.status === "completed").length,
-      in_progress: allTasks.filter(t => t.status === "in_progress").length,
-      pending: allTasks.filter(t => t.status === "pending").length,
-      overdue: allTasks.filter(t => t.status === "overdue").length,
+      total: counted.length,
+      completed: counted.filter(t => t.status === "completed").length,
+      in_progress: counted.filter(t => t.status === "in_progress").length,
+      pending: counted.filter(t => t.status === "pending").length,
+      overdue: counted.filter(t => t.status === "overdue").length,
     };
 
     // Next 3 upcoming deadlines (not completed, not overdue, ordered by deadline)

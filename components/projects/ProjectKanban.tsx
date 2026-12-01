@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskStatus } from "@/types";
 
 const columns: { status: TaskStatus; label: string; color: string }[] = [
+  { status: "scheduled",   label: "Scheduled",   color: "bg-muted-foreground/40" },
   { status: "pending",     label: "Pending",     color: "bg-muted-foreground" },
   { status: "in_progress", label: "In Progress", color: "bg-status-in-progress" },
   { status: "overdue",     label: "Overdue",     color: "bg-status-overdue" },
@@ -115,7 +116,7 @@ export default function ProjectKanban({ projectId }: { projectId: string }) {
     if (!task) return;
     const newStatus = over.id as TaskStatus;
     if (newStatus === task.status) return;
-    if (!["pending", "in_progress", "completed", "overdue"].includes(newStatus)) return;
+    if (!["pending", "in_progress", "completed", "overdue"].includes(newStatus)) return; // can't move back to Scheduled
 
     const supabase = createClient();
     await supabase.from("tasks").update({
@@ -147,7 +148,7 @@ export default function ProjectKanban({ projectId }: { projectId: string }) {
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className={cn("grid grid-cols-2 gap-4", tasks.some(t => t.status === "scheduled") ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
           {columns.map(({ status, label, color }) => {
             const columnTasks = tasks.filter(t => t.status === status);
             return (

@@ -9,12 +9,13 @@ import type { Task } from "@/types";
 const ganttBarColors: Record<string, string> = {
   pending:     "bg-muted-foreground/50",
   in_progress: "bg-status-in-progress",
+  scheduled:   "bg-muted-foreground/25",
   completed:   "bg-status-completed",
   overdue:     "bg-status-overdue",
 };
 
 const statusLabels: Record<string, string> = {
-  pending: "Pending", in_progress: "In Progress", completed: "Completed", overdue: "Overdue",
+  scheduled: "Scheduled", pending: "Pending", in_progress: "In Progress", completed: "Completed", overdue: "Overdue",
 };
 
 const DAY_W   = 38;

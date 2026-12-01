@@ -20,6 +20,7 @@ type StatusFilter = TaskStatus | "all";
 
 const statusTabs: { key: StatusFilter; label: string }[] = [
   { key: "all",         label: "All" },
+  { key: "scheduled",   label: "Scheduled" },
   { key: "pending",     label: "Pending" },
   { key: "in_progress", label: "In Progress" },
   { key: "overdue",     label: "Overdue" },
@@ -33,6 +34,7 @@ const priorityStyles: Record<string, string> = {
 };
 
 const statusStyles: Record<string, string> = {
+  scheduled:   "bg-muted/40 text-muted-foreground border-dashed border-muted-foreground/30",
   pending:     "bg-muted-foreground/15 text-muted-foreground border-muted-foreground/30",
   in_progress: "bg-blue-500/10 text-blue-500 border-blue-500/30",
   completed:   "bg-green-500/10 text-green-600 border-green-500/30",
@@ -40,7 +42,7 @@ const statusStyles: Record<string, string> = {
 };
 
 const statusLabels: Record<string, string> = {
-  pending: "Pending", in_progress: "In Progress", completed: "Completed", overdue: "Overdue",
+  scheduled: "Scheduled", pending: "Pending", in_progress: "In Progress", completed: "Completed", overdue: "Overdue",
 };
 
 export default function TasksPage() {
@@ -82,6 +84,7 @@ export default function TasksPage() {
 
   const counts: Record<string, number> = {
     all: tasks.length,
+    scheduled: tasks.filter(t => t.status === "scheduled").length,
     pending: tasks.filter(t => t.status === "pending").length,
     in_progress: tasks.filter(t => t.status === "in_progress").length,
     overdue: tasks.filter(t => t.status === "overdue").length,

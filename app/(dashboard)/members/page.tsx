@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { useUserStatuses, activeFirst } from "@/lib/hooks/useUserStatuses";
 import { cn } from "@/lib/utils";
+import { withoutScheduled } from "@/lib/task-scheduling";
 import type { User } from "@/types";
 
 type Counts = { total: number; in_progress: number; overdue: number; completed: number };
@@ -24,16 +25,19 @@ export default function MembersPage() {
   const fetchData = useCallback(async () => {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    const [{ data: users }, { data: tasks }, { data: me }] = await Promise.all([
+    const [{ data: users }, { data: taskRows }, { data: me }] = await Promise.all([
       supabase.from("users").select("*").in("role", ["member"]).order("name"),
       supabase.from("tasks").select("id, created_by, status").is("deleted_at", null),
       user ? supabase.from("users").select("role").eq("id", user.id).single() : Promise.resolve({ data: null }),
     ]);
 
+    let tasks = taskRows;
     if (users) setMembers(users as User[]);
     setViewerRole(me?.role ?? "");
 
     if (tasks) {
+      // Members' scheduled tasks stay private until their start date
+      tasks = withoutScheduled(tasks);
       const counts: Record<string, Counts> = {};
       tasks.forEach(t => {
         if (!counts[t.created_by]) counts[t.created_by] = { total: 0, in_progress: 0, overdue: 0, completed: 0 };

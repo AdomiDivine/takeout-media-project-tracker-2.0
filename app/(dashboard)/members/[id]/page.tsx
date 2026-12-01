@@ -9,6 +9,7 @@ import { format, parseISO, formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useUserStatuses } from "@/lib/hooks/useUserStatuses";
+import { withoutScheduled } from "@/lib/task-scheduling";
 import type { User, Task } from "@/types";
 
 const ROLE_STYLES: Record<string, string> = {
@@ -77,7 +78,8 @@ export default function MemberDetailPage() {
       [...(createdTasks ?? []), ...(assignedTasks ?? [])].forEach(t => allTasksMap.set(t.id, t as Task));
 
       if (memberData) setMember(memberData as User);
-      setTasks(Array.from(allTasksMap.values()));
+      // Scheduled tasks stay private until their start date
+      setTasks(withoutScheduled(Array.from(allTasksMap.values())));
       setActivity(activityData ?? []);
       setLoading(false);
     }

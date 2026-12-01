@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import type { Project, TaskPriority, TaskStatus, User } from "@/types";
+import { initialStatusFor, SCHEDULED } from "@/lib/task-scheduling";
 
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 
@@ -82,7 +83,9 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const { data: newTask, error: insertError } = await supabase.from("tasks").insert({
+    // A future start date makes it "Scheduled": private until the start date arrives
+    const status = defaultStatus === "pending" ? initialStatusFor(startDate, "pending") : defaultStatus;
+    const row = {
       name,
       description: description || null,
       project_id: projectId,
@@ -91,9 +94,14 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       priority,
       blocker: blocker || null,
       attachment_url: attachmentUrl || null,
-      status: defaultStatus,
+      status,
       created_by: user.id,
-    }).select("id").single();
+    };
+    let { data: newTask, error: insertError } = await supabase.from("tasks").insert(row).select("id").single();
+    if (insertError && status === SCHEDULED) {
+      // Database not updated for scheduled tasks yet (migration 029) — save as Pending instead
+      ({ data: newTask, error: insertError } = await supabase.from("tasks").insert({ ...row, status: "pending" }).select("id").single());
+    }
 
     setLoading(false);
     if (insertError) { setError(insertError.message); return; }
@@ -123,7 +131,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       });
     }
 
-    logActivity({ action: `Created task "${name}"`, projectId });
+    if (status !== SCHEDULED) logActivity({ action: `Created task "${name}"`, projectId });
     reset();
     onCreated();
   }

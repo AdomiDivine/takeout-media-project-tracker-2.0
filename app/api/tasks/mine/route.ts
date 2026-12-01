@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { withoutOthersScheduled } from "@/lib/task-scheduling";
 
 export async function GET(req: NextRequest) {
   try {
@@ -16,6 +17,10 @@ export async function GET(req: NextRequest) {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
+
+    // Scheduled tasks whose start date has arrived become Pending (backup for the nightly job;
+    // harmless if migration 029 has not been run yet)
+    await supabase.rpc("activate_scheduled_tasks");
 
     const projectId = req.nextUrl.searchParams.get("projectId");
 
@@ -60,7 +65,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json([], { status: 500 });
     }
 
-    return NextResponse.json(data ?? []);
+    // Admins see everything except other people's scheduled tasks
+    const visible = isAdmin ? withoutOthersScheduled(data ?? [], user.id) : (data ?? []);
+    return NextResponse.json(visible);
   } catch (err: any) {
     console.error("[tasks/mine] unexpected error:", err);
     return NextResponse.json([], { status: 500 });

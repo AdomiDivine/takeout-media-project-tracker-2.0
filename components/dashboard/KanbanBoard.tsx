@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskStatus } from "@/types";
 
 const statusColors: Record<string, string> = {
+  scheduled:   "bg-muted/40 text-muted-foreground border-dashed border-muted-foreground/30",
   pending:     "bg-muted-foreground/20 text-muted-foreground border-muted-foreground/30",
   in_progress: "bg-status-in-progress/20 text-status-in-progress border-status-in-progress/30",
   completed:   "bg-status-completed/20 text-status-completed border-status-completed/30",
@@ -22,6 +23,7 @@ const statusColors: Record<string, string> = {
 };
 
 const columns: { status: TaskStatus; label: string; color: string }[] = [
+  { status: "scheduled",   label: "Scheduled",   color: "bg-muted-foreground/40" },
   { status: "pending",     label: "Pending",     color: "bg-muted-foreground" },
   { status: "in_progress", label: "In Progress", color: "bg-status-in-progress" },
   { status: "overdue",     label: "Overdue",     color: "bg-status-overdue" },
@@ -80,9 +82,12 @@ export default function KanbanBoard() {
     ? tasks.filter(t => t.status !== "completed")
     : tasks.filter(t => t.status === filter);
 
-  const visibleColumns = filter === "all"
+  // Scheduled column only shows when there's something scheduled
+  const hasScheduled = tasks.some(t => t.status === "scheduled");
+  const visibleColumns = (filter === "all"
     ? columns.filter(c => c.status !== "completed")
-    : columns;
+    : columns
+  ).filter(c => c.status !== "scheduled" || hasScheduled);
 
   async function handleMarkDone(task: Task) {
     const supabase = createClient();
@@ -138,7 +143,7 @@ export default function KanbanBoard() {
     if (!task) return;
     const newStatus = over.id as TaskStatus;
     if (newStatus === task.status) return;
-    if (!["pending", "in_progress", "completed", "overdue"].includes(newStatus)) return;
+    if (!["pending", "in_progress", "completed", "overdue"].includes(newStatus)) return; // can't move back to Scheduled
 
     const supabase = createClient();
     await supabase.from("tasks").update({
@@ -294,7 +299,7 @@ export default function KanbanBoard() {
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
           >
-            <div className={cn("grid gap-4", filter === "all" ? "grid-cols-3" : "grid-cols-4")}>
+            <div className={cn("grid gap-4", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" }[visibleColumns.length] ?? "grid-cols-4")}>
               {visibleColumns.map(({ status, label, color }) => {
                 const columnTasks = filteredTasks.filter(t => t.status === status);
                 return (
