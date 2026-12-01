@@ -18,6 +18,7 @@ import AppearanceSection from "@/components/settings/AppearanceSection";
 import NotificationsSection from "@/components/settings/NotificationsSection";
 import SessionsSection from "@/components/settings/SessionsSection";
 import { cn } from "@/lib/utils";
+import { fetchGenders, GENDER_OPTIONS, saveMyGender, type Gender } from "@/lib/gender";
 import type { User } from "@/types";
 
 const roleLabels: Record<string, string> = {
@@ -175,6 +176,8 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [preferredName, setPreferredName] = useState("");
+  const [gender, setGender] = useState<Gender | null>(null);
+  const [savedGender, setSavedGender] = useState<Gender | null>(null);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [fetchLoading, setFetchLoading] = useState(true);
@@ -199,6 +202,10 @@ export default function SettingsPage() {
         setName(data.name);
         setJobTitle(data.job_title ?? "");
         setPreferredName(data.preferred_name ?? "");
+        if (data.role === "member") {
+          const g = (await fetchGenders([data.id]))[data.id] ?? null;
+          setGender(g); setSavedGender(g);
+        }
         setAvatarUrl(data.avatar_url ?? "");
 
         if (["super_admin", "admin"].includes(data.role)) {
@@ -241,9 +248,14 @@ export default function SettingsPage() {
     // preferred_name only exists once migration 027 has been run
     if ("preferred_name" in user) updates.preferred_name = preferredName.trim() || null;
     const { error: updateError } = await supabase.from("users").update(updates).eq("id", user.id);
+    if (updateError) { setLoading(false); setError(updateError.message); return; }
+
+    if (user.role === "member" && gender && gender !== savedGender) {
+      try { await saveMyGender(gender); setSavedGender(gender); }
+      catch { setLoading(false); setError("Couldn't save your gender. Please try again."); return; }
+    }
 
     setLoading(false);
-    if (updateError) { setError(updateError.message); return; }
     setUser(prev => prev ? { ...prev, name, job_title: jobTitle.trim() || null, preferred_name: preferredName.trim() || null } : prev);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -368,6 +380,20 @@ export default function SettingsPage() {
                 <SettingRow label="What should we call you?" description="Only used to greet you and in messages to you. Your profile keeps your full name." htmlFor="settings-preferred-name">
                   <Input id="settings-preferred-name" className={FIELD} placeholder={name.split(" ")[0]}
                     value={preferredName} onChange={e => setPreferredName(e.target.value)} />
+                </SettingRow>
+              )}
+              {user?.role === "member" && (
+                <SettingRow label="Gender" description="Used in reports. Only you and admins can see it.">
+                  <div role="radiogroup" aria-label="Gender" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+                    {GENDER_OPTIONS.map(o => (
+                      <button key={o.value} type="button" role="radio" aria-checked={gender === o.value}
+                        onClick={() => setGender(o.value)}
+                        className={cn("px-4 py-1.5 rounded-md text-xs font-medium transition-colors",
+                          gender === o.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
                 </SettingRow>
               )}
               <SettingRow label="Role" description="Your job title, shown on your profile." htmlFor="settings-job-title">

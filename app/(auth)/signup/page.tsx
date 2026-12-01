@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { AvatarPicker, uploadAvatarForCurrentUser } from "@/components/ui/avatar-picker";
 import { PasswordInput, PasswordStrength, isPasswordAcceptable, MIN_PASSWORD_LENGTH } from "@/components/ui/password-field";
+import { GenderChoice } from "@/components/ui/gender-choice";
+import { saveMyGender, type Gender } from "@/lib/gender";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -17,6 +19,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const [gender, setGender] = useState<Gender | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,6 +31,7 @@ export default function SignupPage() {
     setTriedSubmit(true);
 
     if (!photo) { setError("Please add a profile photo."); return; }
+    if (!gender) { setError("Please choose your gender."); return; }
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
 
     setLoading(true);
@@ -36,7 +40,7 @@ export default function SignupPage() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name, job_title: jobTitle.trim() } },
+      options: { data: { name, job_title: jobTitle.trim(), gender } },
     });
 
     if (error) {
@@ -48,6 +52,7 @@ export default function SignupPage() {
     if (data.session && data.user) {
       // Save the job title and photo on the new profile
       await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", data.user.id);
+      await saveMyGender(gender).catch(() => {}); // also saved by the database on sign-up
       try {
         await uploadAvatarForCurrentUser(photo);
       } catch {
@@ -94,6 +99,10 @@ export default function SignupPage() {
               required
               autoComplete="organization-title"
             />
+          </div>
+          <div className="space-y-2">
+            <Label>Gender</Label>
+            <GenderChoice value={gender} onChange={setGender} invalid={triedSubmit} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>

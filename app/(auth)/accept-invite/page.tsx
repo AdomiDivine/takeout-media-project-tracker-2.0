@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -11,6 +11,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { CheckCircle } from "lucide-react";
 import { AvatarPicker, uploadAvatarForCurrentUser } from "@/components/ui/avatar-picker";
 import { PasswordInput, PasswordMatch, PasswordStrength, isPasswordAcceptable, MIN_PASSWORD_LENGTH } from "@/components/ui/password-field";
+import { GenderChoice } from "@/components/ui/gender-choice";
+import { saveMyGender, type Gender } from "@/lib/gender";
 
 // Landing page for the link in an invite email (/accept-invite?token_hash=...).
 // The one-time token is only used when the person submits, so email link
@@ -24,12 +26,19 @@ export default function AcceptInvitePage() {
   const [error, setError] = useState("");
   const [jobTitle, setJobTitle] = useState("");
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const [gender, setGender] = useState<Gender | null>(null);
+  // Invite links for members carry ?member=1 (admins aren't asked for gender)
+  const [isMemberInvite, setIsMemberInvite] = useState(false);
+  useEffect(() => {
+    setIsMemberInvite(new URLSearchParams(window.location.search).get("member") === "1");
+  }, []);
   const [triedSubmit, setTriedSubmit] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setTriedSubmit(true);
     if (!photo) { setError("Please add a profile photo."); return; }
+    if (isMemberInvite && !gender) { setError("Please choose your gender."); return; }
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
     if (password !== confirm) { setError("Passwords do not match."); return; }
 
@@ -53,6 +62,7 @@ export default function AcceptInvitePage() {
     // Save their role and photo on the profile
     if (updated.user) await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", updated.user.id);
     try { await uploadAvatarForCurrentUser(photo); } catch { /* they can add it later in Settings */ }
+    if (isMemberInvite && gender) await saveMyGender(gender).catch(() => {});
     setLoading(false);
 
     setDone(true);
@@ -92,6 +102,12 @@ export default function AcceptInvitePage() {
             <Input id="job-title" placeholder="e.g. Graphic Designer" value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)} required autoComplete="organization-title" />
           </div>
+          {isMemberInvite && (
+            <div className="space-y-2">
+              <Label>Gender</Label>
+              <GenderChoice value={gender} onChange={setGender} invalid={triedSubmit} />
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
             <PasswordInput id="password" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}

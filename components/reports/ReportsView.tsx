@@ -16,6 +16,7 @@ import {
 } from "date-fns";
 import { cn } from "@/lib/utils";
 import { withoutScheduled } from "@/lib/task-scheduling";
+import { fetchGenders, genderLabel } from "@/lib/gender";
 
 type ReportView   = "overview" | "weekly";
 type DateRange    = "all" | "month" | "quarter" | "year";
@@ -132,13 +133,20 @@ export default function ReportsView({ title = "Reports" }: { title?: string }) {
 
     // Fetch user names to include in export
     const supabase = createClient();
-    const { data: users } = await supabase.from("users").select("id, name");
+    const [{ data: users }, genders] = await Promise.all([
+      supabase.from("users").select("id, name, role"),
+      fetchGenders(),
+    ]);
     const userMap = new Map((users ?? []).map(u => [u.id, u.name as string]));
+    const roleMap = new Map((users ?? []).map(u => [u.id, u.role as string]));
+    // Gender is only collected for members; admins show as "—"
+    const genderFor = (id: string) => roleMap.get(id) === "member" ? genderLabel(genders[id]) : "—";
 
     const XLSX = await import("xlsx");
     const rows = tasks.map(t => ({
       "Task Name":    t.name,
       "Person":       userMap.get(t.created_by) ?? "—",
+      "Gender":       genderFor(t.created_by),
       "Status":       STATUS_LABELS[t.status] ?? t.status,
       "Priority":     t.priority.charAt(0).toUpperCase() + t.priority.slice(1),
       "Progress":     `${t.progress}%`,

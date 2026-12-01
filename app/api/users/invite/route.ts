@@ -61,7 +61,8 @@ export async function POST(req: NextRequest) {
       await supabase.from("users").update({ role: "admin" }).eq("id", link.user.id);
     }
 
-    const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}`;
+    // member=1 tells the page to ask for gender (admins aren't asked)
+    const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}${role === "member" ? "&member=1" : ""}`;
     const inviter = escapeHtml(caller?.name ?? "An admin");
     const safeName = escapeHtml(name);
 

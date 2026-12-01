@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Sidebar from "@/components/layout/Sidebar";
 import TopNav from "@/components/layout/TopNav";
+import GenderPrompt from "@/components/layout/GenderPrompt";
 import type { User, Project, Brand } from "@/types";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -18,10 +19,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (!user) redirect("/login");
 
-  const [{ data: brands }, { data: projects }] = await Promise.all([
+  const [{ data: brands }, { data: projects }, genderRes] = await Promise.all([
     supabase.from("brands").select("*").order("name"),
     supabase.from("projects").select("*").eq("status", "active").order("name"),
+    // Members only: have they given their gender yet? (errors if migration 030 not run: then skip)
+    user.role === "member"
+      ? supabase.from("user_private").select("gender").eq("user_id", authUser.id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
+  const askGender = user.role === "member" && !genderRes.error && !genderRes.data?.gender;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -35,6 +41,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <main className="flex-1 overflow-y-auto p-6">
           {children}
         </main>
+        {askGender && <GenderPrompt initiallyOpen />}
       </div>
     </div>
   );

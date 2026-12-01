@@ -10,6 +10,7 @@ import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { useUserStatuses, activeFirst } from "@/lib/hooks/useUserStatuses";
 import { cn } from "@/lib/utils";
 import { withoutScheduled } from "@/lib/task-scheduling";
+import { fetchGenders, genderLabel, type Gender } from "@/lib/gender";
 import type { User } from "@/types";
 
 type Counts = { total: number; in_progress: number; overdue: number; completed: number };
@@ -20,6 +21,7 @@ export default function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [viewerRole, setViewerRole] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [genders, setGenders] = useState<Record<string, Gender>>({});
   const { statuses, refresh: refreshStatuses } = useUserStatuses();
 
   const fetchData = useCallback(async () => {
@@ -33,6 +35,7 @@ export default function MembersPage() {
 
     let tasks = taskRows;
     if (users) setMembers(users as User[]);
+    setGenders(await fetchGenders());
     setViewerRole(me?.role ?? "");
 
     if (tasks) {
@@ -70,7 +73,7 @@ export default function MembersPage() {
   const isAdmin = ["super_admin", "admin"].includes(viewerRole);
   const sorted = activeFirst(members, statuses);
   const deactivatedCount = members.filter(m => statuses[m.id]?.deactivated).length;
-  const cols = "grid-cols-[2fr_1fr_1fr_0.6fr_0.6fr_0.6fr_0.6fr]";
+  const cols = "grid-cols-[2fr_1fr_0.7fr_1fr_0.6fr_0.6fr_0.6fr_0.6fr]";
 
   return (
     <div className="space-y-5">
@@ -91,10 +94,10 @@ export default function MembersPage() {
       </div>
 
       <div className="bg-card border border-border rounded-xl overflow-x-auto">
-        <div className="min-w-[760px]">
+        <div className="min-w-[840px]">
           {/* Table header */}
           <div className={cn("grid gap-4 px-5 py-3 border-b border-border bg-muted/30", cols)}>
-            {["Member", "Job Title", "Last Active"].map(h => (
+            {["Member", "Job Title", "Gender", "Last Active"].map(h => (
               <p key={h} className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{h}</p>
             ))}
             {["Total", "Active", "Done", "Overdue"].map(h => (
@@ -144,6 +147,9 @@ export default function MembersPage() {
 
                 {/* Job title */}
                 <p className="text-sm text-muted-foreground truncate">{m.job_title || "—"}</p>
+
+                {/* Gender */}
+                <p className="text-sm text-muted-foreground">{genderLabel(genders[m.id])}</p>
 
                 {/* Last active */}
                 <p className="text-xs text-muted-foreground truncate"

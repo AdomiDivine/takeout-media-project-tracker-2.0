@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useUserStatuses } from "@/lib/hooks/useUserStatuses";
 import { withoutScheduled } from "@/lib/task-scheduling";
+import { fetchGenders, genderLabel } from "@/lib/gender";
 import type { User, Task } from "@/types";
 
 const ROLE_STYLES: Record<string, string> = {
@@ -52,6 +53,7 @@ export default function MemberDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"all" | "in_progress" | "completed" | "overdue">("all");
   const { statuses } = useUserStatuses();
+  const [gender, setGender] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -78,6 +80,7 @@ export default function MemberDetailPage() {
       [...(createdTasks ?? []), ...(assignedTasks ?? [])].forEach(t => allTasksMap.set(t.id, t as Task));
 
       if (memberData) setMember(memberData as User);
+      setGender((await fetchGenders([id]))[id] ?? null);
       // Scheduled tasks stay private until their start date
       setTasks(withoutScheduled(Array.from(allTasksMap.values())));
       setActivity(activityData ?? []);
@@ -173,6 +176,9 @@ export default function MemberDetailPage() {
               <Badge variant="outline" className="text-xs bg-muted text-muted-foreground border-border">
                 Deactivated
               </Badge>
+            )}
+            {member.role === "member" && gender && (
+              <span className="text-xs text-muted-foreground">{genderLabel(gender)}</span>
             )}
             <span className="text-xs text-muted-foreground">
               Member since {format(parseISO(member.created_at), "MMMM yyyy")}
