@@ -47,3 +47,11 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Let the app's API reach the table (newer Supabase projects don't do this
+-- automatically for tables made in the SQL Editor). RLS above still limits rows.
+GRANT SELECT, INSERT, UPDATE ON public.user_private TO authenticated;
+GRANT ALL ON public.user_private TO service_role;
+
+-- Make the API notice the new table straight away
+NOTIFY pgrst, 'reload schema';
