@@ -99,7 +99,7 @@ export default function SearchModal({ open, onClose }: SearchModalProps) {
               {tasks.map(task => (
                 <CommandItem
                   key={task.id}
-                  onSelect={() => navigate(`/projects/${(task as any).project?.id ?? ""}`)}
+                  onSelect={() => navigate((task as any).project?.id ? `/projects/${(task as any).project.id}` : "/tasks")}
                   className="gap-2.5"
                 >
                   <CheckSquare size={15} className="text-muted-foreground flex-shrink-0" />

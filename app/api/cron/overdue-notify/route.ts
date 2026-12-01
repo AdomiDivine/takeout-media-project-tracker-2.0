@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     let sent = 0;
 
     for (const task of tasks) {
-      const projectName = (task.project as any)?.name ?? "Unknown Project";
+      const projectName = (task.project as any)?.name ?? "No project";
       const deadline = format(new Date(task.deadline + "T00:00:00"), "MMMM d, yyyy");
       const daysOverdue = differenceInCalendarDays(new Date(), new Date(task.deadline + "T00:00:00"));
       const priority = task.priority.charAt(0).toUpperCase() + task.priority.slice(1);

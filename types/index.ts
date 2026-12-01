@@ -59,7 +59,7 @@ export interface Task {
   id: string;
   name: string;
   description: string | null;
-  project_id: string;
+  project_id: string | null; // optional (e.g. People Ops, Finance)
   created_by: string;
   start_date: string | null;
   deadline: string;

@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Task or user not found" }, { status: 404 });
     }
 
-    const projectName  = (task.project as any)?.name ?? "Unknown Project";
+    const projectName  = (task.project as any)?.name ?? "No project";
     const deadline     = format(new Date(task.deadline + "T00:00:00"), "EEEE, MMMM d yyyy");
     const assignerName = (assigner as any)?.name ?? "your team lead";
     const priorityLabel = task.priority.charAt(0).toUpperCase() + task.priority.slice(1);
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     await sendEmail({
       to: assigneeEmail,
       subject: `You have a new task on TM Workroom — "${task.name}"`,
-      text: `Hi ${displayName}, ${assignerName} has assigned you a new task: "${task.name}" on the ${projectName} project. Deadline: ${deadline}. Priority: ${priorityLabel}. Log in to TM Workroom to get started.`,
+      text: `Hi ${displayName}, ${assignerName} has assigned you a new task: "${task.name}"${(task.project as any)?.name ? ` on the ${projectName} project` : ""}. Deadline: ${deadline}. Priority: ${priorityLabel}. Log in to TM Workroom to get started.`,
       html: `
 <!DOCTYPE html>
 <html>

@@ -77,7 +77,7 @@ export default function TasksPage() {
 
   const filtered = tasks.filter(t => {
     if (statusFilter !== "all" && t.status !== statusFilter) return false;
-    if (projectFilter !== "all" && t.project_id !== projectFilter) return false;
+    if (projectFilter === "none" ? !!t.project_id : projectFilter !== "all" && t.project_id !== projectFilter) return false;
     if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
     return true;
   });
@@ -155,11 +155,12 @@ export default function TasksPage() {
         <Select value={projectFilter} onValueChange={(v) => v && setProjectFilter(v)}>
           <SelectTrigger className="w-48 h-8 text-sm">
             <SelectValue placeholder="All projects">
-              {projectFilter !== "all" ? projects.find(p => p.id === projectFilter)?.name : undefined}
+              {projectFilter === "none" ? "No project" : projectFilter !== "all" ? projects.find(p => p.id === projectFilter)?.name : undefined}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All projects</SelectItem>
+            <SelectItem value="none" label="No project">No project</SelectItem>
             {projects.map(p => <SelectItem key={p.id} value={p.id} label={p.name}>{p.name}</SelectItem>)}
           </SelectContent>
         </Select>

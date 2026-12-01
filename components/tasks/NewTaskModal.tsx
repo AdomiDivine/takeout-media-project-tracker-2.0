@@ -76,7 +76,6 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!projectId) { setError("Please select a project."); return; }
     setError(""); setLoading(true);
 
     const supabase = createClient();
@@ -88,7 +87,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     const row = {
       name,
       description: description || null,
-      project_id: projectId,
+      project_id: projectId || null, // optional: e.g. People Ops or Finance work
       start_date: startDate,
       deadline,
       priority,
@@ -131,7 +130,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       });
     }
 
-    if (status !== SCHEDULED) logActivity({ action: `Created task "${name}"`, projectId });
+    if (status !== SCHEDULED) logActivity({ action: `Created task "${name}"`, projectId: projectId || undefined });
     reset();
     onCreated();
   }
@@ -178,14 +177,15 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
 
           {!defaultProjectId && (
             <div className="space-y-2">
-              <Label htmlFor="project">Project *</Label>
-              <Select value={projectId} onValueChange={(v) => setProjectId(v ?? "")}>
+              <Label htmlFor="project">Project <span className="text-muted-foreground font-normal">(optional)</span></Label>
+              <Select value={projectId} onValueChange={(v) => setProjectId(!v || v === "none" ? "" : v)}>
                 <SelectTrigger id="project" className="w-full">
-                  <SelectValue placeholder="Select a project">
+                  <SelectValue placeholder="No project">
                     {projectId ? projects.find(p => p.id === projectId)?.name : undefined}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="none" label="No project">No project</SelectItem>
                   {projects.map(p => (
                     <SelectItem key={p.id} value={p.id} label={p.name}>{p.name}</SelectItem>
                   ))}

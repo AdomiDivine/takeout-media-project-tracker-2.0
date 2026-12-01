@@ -7,7 +7,7 @@ export async function logActivity({
 }: {
   action: string;
   taskId?: string;
-  projectId?: string;
+  projectId?: string | null;
 }) {
   try {
     const supabase = createClient();
