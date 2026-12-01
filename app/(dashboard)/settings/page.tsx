@@ -194,6 +194,10 @@ export default function SettingsPage() {
   const [userToDeactivate, setUserToDeactivate] = useState<User | null>(null);
   const [deactivatedIds, setDeactivatedIds] = useState<Set<string>>(new Set());
   const [reactivating, setReactivating] = useState<string | null>(null);
+  // People who were invited but haven't finished joining, and resend progress
+  const [pendingInviteIds, setPendingInviteIds] = useState<Set<string>>(new Set());
+  const [resending, setResending] = useState<string | null>(null);
+  const [resent, setResent] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     async function fetchUser() {
@@ -219,8 +223,9 @@ export default function SettingsPage() {
           if (users) setAllUsers(users as User[]);
           const statusRes = await fetch("/api/users/status");
           if (statusRes.ok) {
-            const { users: statuses } = await statusRes.json() as { users: Record<string, { deactivated: boolean }> };
+            const { users: statuses } = await statusRes.json() as { users: Record<string, { deactivated: boolean; pending_invite?: boolean }> };
             setDeactivatedIds(new Set(Object.keys(statuses).filter(id => statuses[id].deactivated)));
+            setPendingInviteIds(new Set(Object.keys(statuses).filter(id => statuses[id].pending_invite)));
           }
         }
         // Links like /settings?tab=members open straight to that tab
@@ -278,6 +283,19 @@ export default function SettingsPage() {
       if (userId === user?.id) setUser(prev => prev ? { ...prev, role: newRole as User["role"] } : prev);
     }
     setUpdatingRole(null);
+  }
+
+  async function handleResendInvite(member: User) {
+    setResending(member.id);
+    const res = await fetch("/api/users/resend-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: member.id }),
+    });
+    setResending(null);
+    if (res.ok) { setResent(prev => new Set(prev).add(member.id)); return; }
+    const data = await res.json().catch(() => ({}));
+    window.alert(data.error ?? "Couldn't resend the invite. Please try again.");
   }
 
   async function handleReactivate(member: User) {
@@ -515,6 +533,17 @@ export default function SettingsPage() {
 
                     {/* Actions */}
                     <div className="flex items-center gap-2 flex-shrink-0">
+                      {/* Invited but never finished joining: send a fresh link */}
+                      {pendingInviteIds.has(member.id) && !deactivatedIds.has(member.id) && canDeactivateUser(user, member) && (
+                        resent.has(member.id) ? (
+                          <span className="text-xs text-status-completed">New link sent</span>
+                        ) : (
+                          <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+                            disabled={resending === member.id} onClick={() => handleResendInvite(member)}>
+                            {resending === member.id ? "Sending…" : "Resend invite"}
+                          </Button>
+                        )
+                      )}
                       {/* Super admins can change anyone's role except their own */}
                       {isSuperAdmin && member.id !== user?.id && (
                         <Select

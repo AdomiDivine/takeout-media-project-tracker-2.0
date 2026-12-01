@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 
-export type UserStatus = { deactivated: boolean; last_active: string | null };
+// pending_invite: invited but never finished setting up (an admin can resend the invite)
+export type UserStatus = { deactivated: boolean; last_active: string | null; pending_invite: boolean };
 
 // GET: per-user account status for admins: { users: { [userId]: { deactivated, last_active } } }
 // last_active = the later of their last login and their most recent activity-log entry.
@@ -35,6 +36,7 @@ export async function GET() {
         users[u.id] = {
           deactivated: !!u.banned_until && new Date(u.banned_until).getTime() > now,
           last_active: u.last_sign_in_at ?? null,
+          pending_invite: !!u.invited_at && (u.app_metadata?.setup_pending === true || !u.last_sign_in_at),
         };
       }
       if (data.users.length < 1000) break;

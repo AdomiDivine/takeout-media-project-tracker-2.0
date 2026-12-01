@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
-
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-}
+import { inviteEmail } from "@/lib/invite-email";
 
 // POST { email, name, role } — invite someone to TM Workroom.
 // Admins can invite members; super admins can also invite admins.
@@ -66,37 +63,8 @@ export async function POST(req: NextRequest) {
 
     // member=1 tells the page to ask for gender (admins aren't asked)
     const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}${role === "member" ? "&member=1" : ""}`;
-    const inviter = escapeHtml(caller?.name ?? "An admin");
-    const safeName = escapeHtml(name);
-
     try {
-      await sendEmail({
-        to: email,
-        subject: `${caller?.name ?? "An admin"} invited you to TM Workroom`,
-        text: `Hi ${name},\n\n${caller?.name ?? "An admin"} has invited you to TM Workroom. Set your password to get started:\n${acceptUrl}\n\nThis link can only be used once.`,
-        html: `<!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;"><tr><td align="center">
-    <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
-      <tr><td style="background:linear-gradient(135deg,#e8460a,#ff6b35);padding:32px 40px;">
-        <p style="margin:0;font-size:13px;color:rgba(255,255,255,0.75);letter-spacing:1.5px;text-transform:uppercase;font-weight:600;">TM Workroom</p>
-        <h1 style="margin:8px 0 0;font-size:26px;color:#ffffff;font-weight:700;line-height:1.2;">You're invited</h1>
-      </td></tr>
-      <tr><td style="padding:36px 40px 8px;">
-        <p style="margin:0;font-size:16px;color:#111827;font-weight:600;">Hi ${safeName},</p>
-        <p style="margin:12px 0 0;font-size:15px;color:#6b7280;line-height:1.6;">
-          <strong style="color:#e8460a;">${inviter}</strong> has invited you to join the team on TM Workroom.
-          Set your password to get started.
-        </p>
-      </td></tr>
-      <tr><td style="padding:24px 40px 36px;">
-        <a href="${acceptUrl}" style="display:inline-block;background:#e8460a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:10px;">Accept invite</a>
-        <p style="margin:20px 0 0;font-size:12px;color:#9ca3af;line-height:1.5;">This link can only be used once. If it has expired, ask an admin to send a new invite.</p>
-      </td></tr>
-    </table>
-  </td></tr></table>
-</body></html>`,
-      });
+      await sendEmail({ to: email, ...inviteEmail({ name, inviterName: caller?.name ?? null, acceptUrl }) });
     } catch (mailErr) {
       // Don't leave a half-created account behind if the email couldn't be sent
       console.error("[users/invite] email failed", mailErr);

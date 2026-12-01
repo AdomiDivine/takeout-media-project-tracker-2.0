@@ -24,6 +24,23 @@ export default function MembersPage() {
   const [genders, setGenders] = useState<Record<string, Gender>>({});
   const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
   const { statuses, refresh: refreshStatuses } = useUserStatuses();
+  // Resend invite: who is being sent right now, and who was just sent one
+  const [resending, setResending] = useState<string | null>(null);
+  const [resent, setResent] = useState<Set<string>>(new Set());
+
+  async function resendInvite(e: React.MouseEvent, m: User) {
+    e.preventDefault(); e.stopPropagation(); // the row is a link to their profile
+    setResending(m.id);
+    const res = await fetch("/api/users/resend-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: m.id }),
+    });
+    setResending(null);
+    if (res.ok) { setResent(prev => new Set(prev).add(m.id)); return; }
+    const data = await res.json().catch(() => ({}));
+    window.alert(data.error ?? "Couldn't resend the invite. Please try again.");
+  }
 
   const fetchData = useCallback(async () => {
     const supabase = createClient();
@@ -162,12 +179,26 @@ export default function MembersPage() {
                 <p className="text-sm text-muted-foreground">{genderLabel(genders[m.id])}</p>
 
                 {/* Last active */}
-                <p className="text-xs text-muted-foreground truncate"
-                  title={status?.last_active ? new Date(status.last_active).toLocaleString("en-GB") : undefined}>
-                  {!status ? "—"
-                    : status.last_active ? formatDistanceToNow(parseISO(status.last_active), { addSuffix: true })
-                    : "Not joined yet"}
-                </p>
+                {status?.pending_invite && !deactivated ? (
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground truncate">Invite not accepted</p>
+                    {resent.has(m.id) ? (
+                      <p className="text-[11px] text-status-completed">New link sent</p>
+                    ) : (
+                      <button type="button" onClick={(e) => resendInvite(e, m)} disabled={resending === m.id}
+                        className="text-[11px] text-brand hover:underline disabled:opacity-60">
+                        {resending === m.id ? "Sending…" : "Resend invite"}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground truncate"
+                    title={status?.last_active ? new Date(status.last_active).toLocaleString("en-GB") : undefined}>
+                    {!status ? "—"
+                      : status.last_active ? formatDistanceToNow(parseISO(status.last_active), { addSuffix: true })
+                      : "Not joined yet"}
+                  </p>
+                )}
 
                 {/* Task counts */}
                 <p className="text-sm font-semibold text-center">{c.total}</p>

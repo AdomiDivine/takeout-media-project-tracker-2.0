@@ -65,7 +65,10 @@ export default function AcceptInvitePage() {
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
     if (password !== confirm) { setError("Passwords do not match."); return; }
 
-    const tokenHash = new URLSearchParams(window.location.search).get("token_hash");
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("token_hash");
+    // Resent invites for people whose email is already confirmed use a sign-in link
+    const otpType = params.get("type") === "email" ? "email" : "invite";
     if (!resuming && !tokenHash) { setError("This invite link is incomplete. Open the link from your email again."); return; }
 
     setError("");
@@ -74,10 +77,15 @@ export default function AcceptInvitePage() {
 
     // The one-time link signs them in; skip it if that already happened
     if (!resuming) {
-      const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: "invite" });
+      const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: otpType });
       if (verifyError) {
+        console.error("[accept-invite] link check failed:", verifyError.code, verifyError.message);
         setLoading(false);
-        setError("This invite link has expired or was already used. Ask an admin to send you a new invite.");
+        setError(
+          "This invite link has expired or has already been used, so nothing was saved. " +
+          "Invite links only work once and stop working after a while. " +
+          "Ask an admin to click \"Resend invite\" next to your name on the Members page, then use the link in the new email."
+        );
         return;
       }
       setResuming(true); // if a later step fails, trying again won't need the link
