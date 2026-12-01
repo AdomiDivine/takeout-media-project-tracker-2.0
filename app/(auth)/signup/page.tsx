@@ -49,6 +49,14 @@ export default function SignupPage() {
       return;
     }
 
+    // Supabase answers "ok" for an email that already has an account (including people
+    // who were invited) but creates nothing; it shows as a user with no identities.
+    if (data.user && (data.user.identities?.length ?? 0) === 0) {
+      setError("There's already an account with this email. If you were invited, open the link in your invite email to set your password. Otherwise, log in.");
+      setLoading(false);
+      return;
+    }
+
     if (data.session && data.user) {
       // Save the job title and photo on the new profile
       await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", data.user.id);

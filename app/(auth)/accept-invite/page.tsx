@@ -29,9 +29,25 @@ export default function AcceptInvitePage() {
   const [gender, setGender] = useState<Gender | null>(null);
   // Invite links for members carry ?member=1 (admins aren't asked for gender)
   const [isMemberInvite, setIsMemberInvite] = useState(false);
+  // True when they already opened their invite (signed in) but haven't finished setting up
+  const [resuming, setResuming] = useState(false);
   useEffect(() => {
-    setIsMemberInvite(new URLSearchParams(window.location.search).get("member") === "1");
-  }, []);
+    const params = new URLSearchParams(window.location.search);
+    setIsMemberInvite(params.get("member") === "1");
+    (async () => {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      if (user.app_metadata?.setup_pending === true) {
+        setResuming(true);
+        const { data: profile } = await supabase.from("users").select("role").eq("id", user.id).maybeSingle();
+        if (profile) setIsMemberInvite(profile.role === "member");
+      } else if (!params.get("token_hash")) {
+        // Already set up and no invite in the link: nothing to do here
+        router.replace("/dashboard");
+      }
+    })();
+  }, [router]);
   const [triedSubmit, setTriedSubmit] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -43,17 +59,21 @@ export default function AcceptInvitePage() {
     if (password !== confirm) { setError("Passwords do not match."); return; }
 
     const tokenHash = new URLSearchParams(window.location.search).get("token_hash");
-    if (!tokenHash) { setError("This invite link is incomplete. Open the link from your email again."); return; }
+    if (!resuming && !tokenHash) { setError("This invite link is incomplete. Open the link from your email again."); return; }
 
     setError("");
     setLoading(true);
     const supabase = createClient();
 
-    const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "invite" });
-    if (verifyError) {
-      setLoading(false);
-      setError("This invite link has expired or was already used. Ask an admin to send you a new invite.");
-      return;
+    // The one-time link signs them in; skip it if that already happened
+    if (!resuming) {
+      const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: "invite" });
+      if (verifyError) {
+        setLoading(false);
+        setError("This invite link has expired or was already used. Ask an admin to send you a new invite.");
+        return;
+      }
+      setResuming(true); // if a later step fails, trying again won't need the link
     }
 
     const { data: updated, error: updateError } = await supabase.auth.updateUser({ password });
@@ -63,10 +83,15 @@ export default function AcceptInvitePage() {
     if (updated.user) await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", updated.user.id);
     try { await uploadAvatarForCurrentUser(photo); } catch { /* they can add it later in Settings */ }
     if (isMemberInvite && gender) await saveMyGender(gender).catch(() => {});
+
+    // Setup finished: let them into the app
+    const finish = await fetch("/api/account/finish-setup", { method: "POST" });
+    if (!finish.ok) { setLoading(false); setError("Your password is saved, but we couldn't finish setting up. Please try again."); return; }
+    await supabase.auth.refreshSession();
     setLoading(false);
 
     setDone(true);
-    setTimeout(() => router.push("/dashboard"), 2000);
+    setTimeout(() => { router.push("/dashboard"); router.refresh(); }, 2000);
   }
 
   if (done) {
@@ -89,7 +114,11 @@ export default function AcceptInvitePage() {
     <Card className="border-border bg-card">
       <CardHeader>
         <CardTitle className="text-xl">Welcome to TM Workroom</CardTitle>
-        <CardDescription>You&apos;ve been invited to the team. Add a photo, your role and a password to finish setting up your account.</CardDescription>
+        <CardDescription>
+          {resuming
+            ? "You're almost in. Finish setting up your account to continue."
+            : "You've been invited to the team. Add a photo, your role and a password to finish setting up your account."}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -129,9 +158,19 @@ export default function AcceptInvitePage() {
         </form>
       </CardContent>
       <CardFooter className="justify-center">
-        <p className="text-xs text-muted-foreground">
-          Already set up? <Link href="/login" className="text-brand hover:underline">Log in</Link>
-        </p>
+        {resuming ? (
+          <p className="text-xs text-muted-foreground">
+            Not you?{" "}
+            <button type="button" className="text-brand hover:underline"
+              onClick={async () => { await createClient().auth.signOut(); router.replace("/login"); router.refresh(); }}>
+              Log out
+            </button>
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Already set up? <Link href="/login" className="text-brand hover:underline">Log in</Link>
+          </p>
+        )}
       </CardFooter>
     </Card>
   );

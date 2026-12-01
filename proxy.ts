@@ -53,7 +53,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isPublicRoute) {
+  // Invited people who haven't set their password yet must finish on /accept-invite
+  // (otherwise opening the invite link once would let them straight into the app)
+  const onAcceptInvite = pathname.startsWith("/accept-invite");
+  if (user?.app_metadata?.setup_pending === true && !onAcceptInvite && !pathname.startsWith("/api")) {
+    const setupUrl = request.nextUrl.clone();
+    setupUrl.pathname = "/accept-invite";
+    setupUrl.search = "";
+    const redirect = NextResponse.redirect(setupUrl);
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
+  }
+
+  // Signed-in people skip the login/sign-up pages. The invite page stays open so a
+  // link opened in a browser where someone else is signed in still works.
+  if (user && isPublicRoute && !onAcceptInvite) {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = "/dashboard";
     return NextResponse.redirect(dashboardUrl);

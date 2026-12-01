@@ -61,6 +61,9 @@ export async function POST(req: NextRequest) {
       await supabase.from("users").update({ role: "admin" }).eq("id", link.user.id);
     }
 
+    // Until they finish /accept-invite (password, photo...), the app keeps sending them back there
+    await supabase.auth.admin.updateUserById(link.user.id, { app_metadata: { setup_pending: true } });
+
     // member=1 tells the page to ask for gender (admins aren't asked)
     const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}${role === "member" ? "&member=1" : ""}`;
     const inviter = escapeHtml(caller?.name ?? "An admin");
