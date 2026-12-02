@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
 import { inviteEmail } from "@/lib/invite-email";
@@ -44,11 +44,26 @@ export async function POST(req: NextRequest) {
     }
 
     // Creates the auth user (which adds their public.users row) and returns a one-time token
-    const { data: link, error: linkError } = await supabase.auth.admin.generateLink({
+    const createLink = () => supabase.auth.admin.generateLink({
       type: "invite",
       email,
       options: { data: { name } },
     });
+    let { data: link, error: linkError } = await createLink();
+
+    // A login left behind after someone's profile was deleted (e.g. in the Supabase
+    // Table Editor) still holds the email. It can't be used without a profile, so
+    // remove it and try again.
+    if (linkError && /already (been )?registered|already exists/i.test(linkError.message)) {
+      const leftover = await findAuthUserByEmail(supabase, email);
+      if (leftover) {
+        const { data: profile } = await supabase.from("users").select("id").eq("id", leftover.id).maybeSingle();
+        if (!profile) {
+          const { error: delError } = await supabase.auth.admin.deleteUser(leftover.id);
+          if (!delError) ({ data: link, error: linkError } = await createLink());
+        }
+      }
+    }
     if (linkError || !link?.user) {
       console.error("[users/invite]", linkError);
       return NextResponse.json({ error: linkError?.message ?? "Could not create invite" }, { status: 500 });
@@ -82,4 +97,16 @@ export async function POST(req: NextRequest) {
     console.error("[users/invite]", err);
     return NextResponse.json({ error: err instanceof Error ? err.message : "Unexpected error" }, { status: 500 });
   }
+}
+
+// Look up a login by email (the admin API has no direct lookup, so page through)
+async function findAuthUserByEmail(supabase: SupabaseClient, email: string) {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
+    if (error || !data) return null;
+    const match = data.users.find(u => u.email?.toLowerCase() === email);
+    if (match) return match;
+    if (data.users.length < 200) return null;
+  }
+  return null;
 }
