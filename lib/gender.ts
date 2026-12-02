@@ -3,15 +3,19 @@
 
 import { createClient } from "@/lib/supabase/client";
 
-export type Gender = "male" | "female";
+export type Gender = "male" | "female" | "non_binary" | "other" | "prefer_not_to_say";
 
+// The database only accepts these values (migration 034)
 export const GENDER_OPTIONS: { value: Gender; label: string }[] = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
+  { value: "non_binary", label: "Non-binary" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
 ];
 
 export function genderLabel(g: string | null | undefined) {
-  return g === "male" ? "Male" : g === "female" ? "Female" : "—";
+  return GENDER_OPTIONS.find(o => o.value === g)?.label ?? "—";
 }
 
 // Save the signed-in user's gender

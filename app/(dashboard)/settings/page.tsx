@@ -410,7 +410,7 @@ export default function SettingsPage() {
               )}
               {user?.role === "member" && (
                 <SettingRow label="Gender" description="Used in reports. Only you and admins can see it.">
-                  <div role="radiogroup" aria-label="Gender" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+                  <div role="radiogroup" aria-label="Gender" className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
                     {GENDER_OPTIONS.map(o => (
                       <button key={o.value} type="button" role="radio" aria-checked={gender === o.value}
                         onClick={() => setGender(o.value)}
