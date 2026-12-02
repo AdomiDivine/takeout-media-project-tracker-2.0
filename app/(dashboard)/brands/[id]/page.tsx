@@ -51,6 +51,7 @@ export default function BrandPage() {
   const [brand, setBrand] = useState<Brand | null>(null);
   const [scope, setScope] = useState<Scope | null>(null);
   const [leaders, setLeaders] = useState<Leader[]>([]);
+  const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
   const [projects, setProjects] = useState<Project[]>([]);
   const [people, setPeople] = useState<User[]>([]);
   const [tasks, setTasks] = useState<SbuTask[]>([]);
@@ -67,12 +68,14 @@ export default function BrandPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const [{ data: brandData }, { data: projectsData }, myScope, sbuLeaders] = await Promise.all([
+    const [{ data: brandData }, { data: projectsData }, myScope, sbuLeaders, { data: allSbus }] = await Promise.all([
       supabase.from("brands").select("*").eq("id", id).single(),
       supabase.from("projects").select("*, team_lead:users!team_lead_id(name)").eq("brand_id", id).eq("status", "active").order("name"),
       loadScope(supabase, user.id),
       fetchLeaders(supabase, id),
+      supabase.from("brands").select("id, name"),
     ]);
+    setSbuNames(Object.fromEntries((allSbus ?? []).map(b => [b.id, b.name])));
     setBrand((brandData as Brand) ?? null);
     setLeaders(sbuLeaders);
     setScope(myScope);
@@ -87,11 +90,10 @@ export default function BrandPage() {
       const sbuPeople = (peopleData ?? []) as User[];
       const peopleIds = new Set(sbuPeople.map(p => p.id));
       const all: SbuTask[] = tasksRes.ok ? await tasksRes.json() : [];
-      // This SBU's work: made by its people, under its projects, or with its people on it
+      // This SBU's work: made by its people or with its people on it (whatever SBU the project is under)
       setPeople(sbuPeople);
       setTasks(all.filter(t =>
         peopleIds.has(t.created_by)
-        || t.project?.brand_id === id
         || (t.members ?? []).some(m => m.user && peopleIds.has(m.user.id))
       ));
     }
@@ -143,6 +145,14 @@ export default function BrandPage() {
   const canSeeInside = canManage || isMine;
   const stats = countTasks(tasks);
   const looseTasks = tasks.filter(t => !t.project_id && people.some(p => p.id === t.created_by));
+  // This SBU's projects, then other SBUs' projects its people have tasks in
+  const ownIds = new Set(projects.map(p => p.id));
+  const otherProjects = new Map<string, Project>();
+  tasks.forEach(t => { if (t.project && !ownIds.has(t.project.id)) otherProjects.set(t.project.id, t.project); });
+  const shownProjects = [
+    ...projects,
+    ...[...otherProjects.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  ];
   const nameOf = (t: SbuTask) => t.creator?.name ?? people.find(p => p.id === t.created_by)?.name ?? "";
 
   return (
@@ -237,19 +247,20 @@ export default function BrandPage() {
       {canSeeInside && (
         <Section
           title="Projects"
-          count={projects.length}
+          count={shownProjects.length}
           action={canManage && (
             <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => setNewProjectOpen(true)}>
               <Plus size={12} /> New project
             </Button>
           )}
         >
-          {projects.length === 0 ? (
+          {shownProjects.length === 0 ? (
             <Empty icon={<FolderOpen size={28} className="opacity-30" />} text="No projects under this SBU yet." />
           ) : (
             <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
-              {projects.map(project => {
+              {shownProjects.map(project => {
                 const pTasks = tasks.filter(t => t.project_id === project.id);
+                const fromOtherSbu = !ownIds.has(project.id);
                 const c = countTasks(pTasks);
                 return (
                   <Expandable
@@ -263,7 +274,11 @@ export default function BrandPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">{project.name}</p>
-                          {(project as any).team_lead?.name && (
+                          {fromOtherSbu ? (
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {project.brand_id && sbuNames[project.brand_id] ? `${sbuNames[project.brand_id]} project` : "Another SBU's project"} · {brand.name}&apos;s tasks only
+                            </p>
+                          ) : (project as any).team_lead?.name && (
                             <p className="text-[11px] text-muted-foreground truncate">Lead: {(project as any).team_lead.name}</p>
                           )}
                         </div>

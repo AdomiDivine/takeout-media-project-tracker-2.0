@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import { logActivity } from "@/lib/activity";
 import type { Project, TaskPriority, TaskStatus, User } from "@/types";
 import { initialStatusFor, SCHEDULED } from "@/lib/task-scheduling";
 import { loadScope, canSeePerson } from "@/lib/scope";
+import { ProjectSearch } from "@/components/projects/ProjectSearch";
 
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 
@@ -34,7 +35,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [blocker, setBlocker] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<(Project & { brand?: { name: string } | null })[]>([]);
+  const [triedSubmit, setTriedSubmit] = useState(false);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [assignedMembers, setAssignedMembers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       const { data: { user } } = await supabase.auth.getUser();
       const [{ data: users }, { data: proj }, { data: profile }] = await Promise.all([
         supabase.from("users").select("*").order("name"),
-        defaultProjectId ? { data: null } : supabase.from("projects").select("*").eq("status", "active").order("name"),
+        // Every active project, whichever SBU it's under: people often work on other SBUs' projects
+        defaultProjectId ? { data: null } : supabase.from("projects").select("*, brand:brands(name)").eq("status", "active").order("name"),
         user ? supabase.from("users").select("*").eq("id", user.id).single() : Promise.resolve({ data: null }),
       ]);
       // Admins can only add people from their own SBU(s); members and super admins anyone
@@ -73,25 +76,16 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     fetchData();
   }, [open, defaultProjectId]);
 
-  // Project keyword suggestions based on task name
-  const suggestedProjects = useMemo(() => {
-    if (name.length < 3 || projects.length === 0 || defaultProjectId) return [];
-    const words = name.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-    if (words.length === 0) return [];
-    return projects
-      .filter(p => words.some(w => p.name.toLowerCase().includes(w)))
-      .slice(0, 3);
-  }, [name, projects, defaultProjectId]);
-
   function reset() {
     setName(""); setDescription(""); setProjectId(""); setStartDate(todayStr()); setDeadline(todayStr()); setPriority("medium");
-    setBlocker(""); setAttachmentUrl(""); setAssignedMembers([]); setError("");
+    setBlocker(""); setAttachmentUrl(""); setAssignedMembers([]); setError(""); setTriedSubmit(false);
     setUserRole("");
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!projectId && !projectOptional) { setError("Please select a project."); return; }
+    setTriedSubmit(true);
+    if (!projectId && !projectOptional) { setError("Please choose a project: type its name and pick it from the list."); return; }
     setError(""); setLoading(true);
 
     const supabase = createClient();
@@ -161,21 +155,6 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
           <div className="space-y-2">
             <Label htmlFor="task-name">Task name *</Label>
             <Input id="task-name" placeholder="What needs to be done?" value={name} onChange={e => setName(e.target.value)} required />
-            {suggestedProjects.length > 0 && !projectId && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] text-muted-foreground">Suggested:</span>
-                {suggestedProjects.map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setProjectId(p.id)}
-                    className="text-[11px] px-2 py-0.5 rounded-full bg-brand/10 text-brand hover:bg-brand/20 transition-colors"
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="space-y-2">
@@ -196,19 +175,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
               <Label htmlFor="project">
                 Project {projectOptional ? <span className="text-muted-foreground font-normal">(optional)</span> : "*"}
               </Label>
-              <Select value={projectId} onValueChange={(v) => setProjectId(!v || v === "none" ? "" : v)}>
-                <SelectTrigger id="project" className="w-full">
-                  <SelectValue placeholder={projectOptional ? "No project" : "Select a project"}>
-                    {projectId ? projects.find(p => p.id === projectId)?.name : undefined}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {projectOptional && <SelectItem value="none" label="No project">No project</SelectItem>}
-                  {projects.map(p => (
-                    <SelectItem key={p.id} value={p.id} label={p.name}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ProjectSearch id="project" projects={projects} value={projectId} onChange={setProjectId}
+                optional={projectOptional} invalid={triedSubmit && !projectId && !projectOptional} />
             </div>
           )}
 

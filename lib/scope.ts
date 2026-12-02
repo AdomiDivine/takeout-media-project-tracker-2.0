@@ -62,11 +62,14 @@ interface ScopedTask {
   members?: { user?: { id: string } | null }[] | null;
 }
 
-/** Can this person see/manage the task through their role (not counting being on it themselves)? */
+/**
+ * Can this person see/manage the task? A task belongs to the SBUs of the people
+ * doing it (who made it and who is on it), not to the SBU its project is under:
+ * Divine (Design Teem) logging work on a Takeout Media project shows under Design Teem.
+ */
 export function taskInScope(scope: Scope, task: ScopedTask) {
   if (scope.isSuperAdmin) return true;
   if (canSeePerson(scope, task.created_by)) return true;
-  if (scope.isAdmin && canManageSbu(scope, task.project?.brand_id ?? null)) return true;
   return (task.members ?? []).some(m => canSeePerson(scope, m.user?.id));
 }
 

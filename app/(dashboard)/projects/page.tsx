@@ -27,9 +27,11 @@ export default function ProjectsPage() {
       supabase.from("users").select("role").eq("id", user.id).single(),
     ]);
 
-    // Only their own SBU(s)' projects (super admins: all)
-    const scope = await loadScope(supabase, user.id);
-    if (proj) setProjects((proj as Project[]).filter(p => projectInScope(scope, p)));
+    // Their own SBU(s)' projects, plus any other project they (or, for admins, their people) have tasks in
+    const [scope, tasksRes] = await Promise.all([loadScope(supabase, user.id), fetch("/api/tasks/mine")]);
+    const myTasks: { project_id: string | null }[] = tasksRes.ok ? await tasksRes.json() : [];
+    const workedOn = new Set(myTasks.map(t => t.project_id).filter(Boolean));
+    if (proj) setProjects((proj as Project[]).filter(p => projectInScope(scope, p) || workedOn.has(p.id)));
     if (profile) setUserRole(profile.role);
     setLoading(false);
   }
