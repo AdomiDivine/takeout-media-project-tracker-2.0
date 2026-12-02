@@ -12,6 +12,7 @@ import EditProjectModal from "@/components/projects/EditProjectModal";
 import { format } from "date-fns";
 import type { Project } from "@/types";
 import { loadScope } from "@/lib/scope";
+import { PrivateTag } from "@/components/projects/PrivacyChoice";
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
@@ -125,7 +126,7 @@ export default function ProjectPage() {
         {/* Info */}
         <div className="flex-1 min-w-0 flex items-start justify-between gap-4">
           <div className="space-y-0.5 min-w-0">
-            <h2 className="text-xl font-bold leading-tight">{project.name}</h2>
+            <h2 className="text-xl font-bold leading-tight">{project.name}{project.is_private && <PrivateTag className="ml-2 align-middle" />}</h2>
             {project.description && (
               <p className="text-sm text-muted-foreground leading-relaxed">{project.description}</p>
             )}

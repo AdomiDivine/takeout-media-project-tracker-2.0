@@ -27,6 +27,8 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
   const [leaderIds, setLeaderIds] = useState<string[]>([]);
   // People Ops / Finance style SBUs: tasks don't have to be under a project
   const [projectsOptional, setProjectsOptional] = useState(false);
+  // Sensitive SBUs (Operations, Finance) can make their projects private
+  const [privateProjects, setPrivateProjects] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,6 +39,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
     setName(brand.name);
     setDescription(brand.description ?? "");
     setProjectsOptional(!!brand.projects_optional);
+    setPrivateProjects(!!brand.private_projects);
     setAvatarUrl(brand.avatar_url ?? "");
     setError("");
 
@@ -67,6 +70,8 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
         avatar_url: avatarUrl || null,
         // Only send it once the database has the column (migration 033)
         ...("projects_optional" in brand ? { projects_optional: projectsOptional } : {}),
+        // Only super admins decide which SBUs are sensitive (and only once migration 038 is run)
+        ...(canChangeManager && "private_projects" in brand ? { private_projects: privateProjects } : {}),
       })
       .eq("id", brand.id)
       .select("*, brand_manager:users!brand_manager_id(id,name,email,role,avatar_url,created_at)")
@@ -133,6 +138,17 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
               <span>
                 Tasks don&apos;t need a project
                 <span className="block text-xs text-muted-foreground">For teams like People Ops and Finance. People in this SBU can add tasks with or without a project.</span>
+              </span>
+            </label>
+          )}
+
+          {canChangeManager && brand && "private_projects" in brand && (
+            <label className="flex items-start gap-2.5 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-0.5 accent-brand" checked={privateProjects}
+                onChange={e => setPrivateProjects(e.target.checked)} />
+              <span>
+                Sensitive SBU
+                <span className="block text-xs text-muted-foreground">Its projects can be made private: only this SBU&apos;s people, its leaders and super admins see them and their tasks.</span>
               </span>
             </label>
           )}

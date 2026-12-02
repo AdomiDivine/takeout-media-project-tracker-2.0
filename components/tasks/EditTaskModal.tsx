@@ -93,8 +93,13 @@ export default function EditTaskModal({ open, task, onClose, onUpdated }: EditTa
     const membersRes = await fetch(`/api/tasks/members?taskId=${taskId}`);
     const members: User[] = membersRes.ok ? await membersRes.json() : [];
     setAssignedMembers(members);
-    // Admins can only add people from their own SBU(s); members and super admins anyone
-    setAllUsers(((users ?? []) as User[]).filter(u => myScope?.role !== "admin" || canSeePerson(myScope, u.id)));
+    // Only members can be put on a task (super admins: anyone). Admins: members of their own SBU(s).
+    // A private project's tasks: only people from its SBU.
+    const proj = (task as unknown as { project?: { is_private?: boolean; brand_id?: string | null } | null })?.project;
+    setAllUsers(((users ?? []) as User[]).filter(u =>
+      (myScope?.isSuperAdmin || u.role === "member")
+      && (myScope?.role !== "admin" || canSeePerson(myScope, u.id))
+      && (!proj?.is_private || u.brand_id === proj.brand_id)));
     fetchComments(taskId);
   }
 

@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import NewProjectModal from "@/components/projects/NewProjectModal";
 import type { Project } from "@/types";
 import { loadScope, projectInScope } from "@/lib/scope";
+import { PrivateTag } from "@/components/projects/PrivacyChoice";
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -85,7 +86,7 @@ export default function ProjectsPage() {
 
               <div className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="font-semibold text-sm leading-tight">{project.name}</p>
+                  <p className="font-semibold text-sm leading-tight">{project.name}{project.is_private && <PrivateTag className="ml-1.5 align-middle" />}</p>
                   <Badge variant="outline" className="text-[10px] text-status-completed border-status-completed/30 bg-status-completed/10 flex-shrink-0">
                     Active
                   </Badge>

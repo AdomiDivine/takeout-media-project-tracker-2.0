@@ -43,6 +43,8 @@ export interface Brand {
   brand_manager?: User;
   // Added in migration 033: tasks in this SBU don't need a project (People Ops, Finance)
   projects_optional?: boolean;
+  // Added in migration 038: a sensitive SBU whose projects can be made private
+  private_projects?: boolean;
 }
 
 export interface Project {
@@ -54,6 +56,8 @@ export interface Project {
   avatar_url: string | null;
   brand_id: string | null;
   status: ProjectStatus;
+  // Added in migration 038: only visible inside its SBU (and to super admins)
+  is_private?: boolean;
   created_at: string;
   team_lead?: User;
   brand?: Brand;

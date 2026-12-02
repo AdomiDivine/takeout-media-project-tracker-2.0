@@ -16,6 +16,7 @@ import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
 import { fetchLeaders, type Leader } from "@/lib/sbu-leaders";
 import { cn } from "@/lib/utils";
 import type { Brand, Project, Task, User } from "@/types";
+import { PrivateTag } from "@/components/projects/PrivacyChoice";
 
 const STATUS_STYLE: Record<string, string> = {
   scheduled: "text-muted-foreground",
@@ -273,7 +274,7 @@ export default function BrandPage() {
                             : <FolderOpen size={14} className="text-brand/60" />}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium truncate">{project.name}</p>
+                          <p className="text-sm font-medium truncate">{project.name}{project.is_private && <PrivateTag className="ml-1.5 align-middle" />}</p>
                           {fromOtherSbu ? (
                             <p className="text-[11px] text-muted-foreground truncate">
                               {project.brand_id && sbuNames[project.brand_id] ? `${sbuNames[project.brand_id]} project` : "Another SBU's project"} · {brand.name}&apos;s tasks only

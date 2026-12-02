@@ -58,7 +58,7 @@ export function canManageSbu(scope: Scope, sbuId: string | null | undefined) {
 /** A task as returned with its project and members joined */
 interface ScopedTask {
   created_by: string;
-  project?: { brand_id?: string | null } | null;
+  project?: { brand_id?: string | null; is_private?: boolean | null; created_by?: string | null } | null;
   members?: { user?: { id: string } | null }[] | null;
 }
 
@@ -77,7 +77,7 @@ export function taskInScope(scope: Scope, task: ScopedTask) {
 export async function loadScopedTask(supabase: SupabaseClient, taskId: string) {
   const { data } = await supabase
     .from("tasks")
-    .select("id, created_by, deleted_at, project:projects(brand_id), members:task_members(user:users(id))")
+    .select("id, created_by, deleted_at, project:projects(*), members:task_members(user:users(id))")
     .eq("id", taskId)
     .maybeSingle();
   return data as (ScopedTask & { id: string; deleted_at: string | null }) | null;
@@ -92,4 +92,14 @@ export function projectInScope(
   if (!project.brand_id) return true;
   if (project.brand_id === scope.ownSbuId || scope.sbuIds.includes(project.brand_id)) return true;
   return project.created_by === scope.userId || project.team_lead_id === scope.userId;
+}
+
+/** Private projects (migration 038) are only visible inside their SBU, to its leaders and to super admins */
+export function canSeeProject(
+  scope: Scope,
+  project: { is_private?: boolean | null; brand_id?: string | null; created_by?: string | null } | null | undefined,
+) {
+  if (!project || !project.is_private) return true;
+  if (scope.isSuperAdmin || project.created_by === scope.userId) return true;
+  return !!project.brand_id && (project.brand_id === scope.ownSbuId || scope.sbuIds.includes(project.brand_id));
 }

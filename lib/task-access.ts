@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
-import { loadScope, loadScopedTask, taskInScope, type Scope } from "@/lib/scope";
+import { loadScope, loadScopedTask, taskInScope, canSeeProject, type Scope } from "@/lib/scope";
 
 export function serviceClient() {
   return createServiceClient(
@@ -20,6 +20,8 @@ type Access = {
   canSee: boolean;
   /** created it, or (admins) it's in their SBUs: can change who is on it */
   canManage: boolean;
+  /** The task's project, if any (with brand_id and is_private) */
+  project: { id?: string; brand_id?: string | null; is_private?: boolean | null } | null;
 };
 
 // Who is calling, and what they may do with this task. Returns a response to send back on failure.
@@ -36,9 +38,12 @@ export async function taskAccess(taskId: string | null | undefined): Promise<Acc
   const isCreator = task.created_by === user.id;
   const isOnIt = (task.members ?? []).some(m => m.user?.id === user.id);
   const adminInScope = scope.isAdmin && taskInScope(scope, task);
+  // A private project's tasks never reach anyone outside its SBU
+  const projectVisible = canSeeProject(scope, task.project);
   return {
     supabase, userId: user.id, scope,
-    canSee: isCreator || isOnIt || adminInScope,
-    canManage: isCreator || adminInScope,
+    canSee: projectVisible && (isCreator || isOnIt || adminInScope),
+    canManage: projectVisible && (isCreator || adminInScope),
+    project: (task.project as Access["project"]) ?? null,
   };
 }

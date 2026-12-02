@@ -54,13 +54,17 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
       const [{ data: users }, { data: proj }, { data: profile }] = await Promise.all([
         supabase.from("users").select("*").order("name"),
         // Every active project, whichever SBU it's under: people often work on other SBUs' projects
-        defaultProjectId ? { data: null } : supabase.from("projects").select("*, brand:brands(name)").eq("status", "active").order("name"),
+        defaultProjectId
+          ? supabase.from("projects").select("*, brand:brands(name)").eq("id", defaultProjectId)
+          : supabase.from("projects").select("*, brand:brands(name)").eq("status", "active").order("name"),
         user ? supabase.from("users").select("*").eq("id", user.id).single() : Promise.resolve({ data: null }),
       ]);
-      // Admins can only add people from their own SBU(s); members and super admins anyone
+      // Only members can be put on a task (super admins: anyone).
+      // Admins only see the members of their own SBU(s).
       if (users) {
         const scope = profile?.role === "admin" && user ? await loadScope(supabase, user.id) : null;
-        setAllUsers((users as User[]).filter(u => !scope || canSeePerson(scope, u.id)));
+        setAllUsers((users as User[]).filter(u =>
+          (profile?.role === "super_admin" || u.role === "member") && (!scope || canSeePerson(scope, u.id))));
       }
       if (proj) setProjects(proj as Project[]);
       if (profile) {
@@ -75,6 +79,18 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     }
     fetchData();
   }, [open, defaultProjectId]);
+
+  // A private project's tasks can only include people from its SBU
+  const selectedProject = projects.find(p => p.id === (defaultProjectId ?? projectId));
+  const allowedOn = (proj: typeof selectedProject) => (u: User) =>
+    !proj?.is_private || u.brand_id === proj.brand_id;
+  const assignable = allUsers.filter(allowedOn(selectedProject));
+
+  function chooseProject(id: string) {
+    setProjectId(id);
+    const proj = projects.find(p => p.id === id);
+    setAssignedMembers(prev => prev.filter(allowedOn(proj)));
+  }
 
   function reset() {
     setName(""); setDescription(""); setProjectId(""); setStartDate(todayStr()); setDeadline(todayStr()); setPriority("medium");
@@ -175,7 +191,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
               <Label htmlFor="project">
                 Project {projectOptional ? <span className="text-muted-foreground font-normal">(optional)</span> : "*"}
               </Label>
-              <ProjectSearch id="project" projects={projects} value={projectId} onChange={setProjectId}
+              <ProjectSearch id="project" projects={projects} value={projectId} onChange={chooseProject}
                 optional={projectOptional} invalid={triedSubmit && !projectId && !projectOptional} />
             </div>
           )}
@@ -236,13 +252,13 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
               </div>
             )}
 
-            {allUsers.filter(u => !assignedMembers.some(m => m.id === u.id)).length > 0 && (
+            {assignable.filter(u => !assignedMembers.some(m => m.id === u.id)).length > 0 && (
               <div className="flex gap-2">
                 <Select
                   value=""
                   onValueChange={(v) => {
                     if (!v) return;
-                    const user = allUsers.find(u => u.id === v);
+                    const user = assignable.find(u => u.id === v);
                     if (user && !assignedMembers.some(m => m.id === v)) {
                       setAssignedMembers(prev => [...prev, user]);
                     }
@@ -252,7 +268,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
                     <SelectValue placeholder="Select a member to add…" />
                   </SelectTrigger>
                   <SelectContent>
-                    {allUsers.filter(u => !assignedMembers.some(m => m.id === u.id)).map(u => (
+                    {assignable.filter(u => !assignedMembers.some(m => m.id === u.id)).map(u => (
                       <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
                     ))}
                   </SelectContent>

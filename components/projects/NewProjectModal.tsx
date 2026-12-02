@@ -11,6 +11,7 @@ import ImageUpload from "@/components/ui/image-upload";
 import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import type { Brand, User } from "@/types";
+import { PrivacyChoice } from "@/components/projects/PrivacyChoice";
 
 interface NewProjectModalProps {
   open: boolean;
@@ -25,6 +26,7 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
   const [teamLeadId, setTeamLeadId] = useState("");
   const [brandId, setBrandId] = useState(defaultBrandId ?? "");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [members, setMembers] = useState<User[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,8 +50,12 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
 
   function reset() {
     setName(""); setDescription(""); setTeamLeadId("");
-    setBrandId(defaultBrandId ?? ""); setAvatarUrl(""); setError("");
+    setBrandId(defaultBrandId ?? ""); setAvatarUrl(""); setError(""); setIsPrivate(false);
   }
+
+  // Only projects under a sensitive SBU (Operations, Finance) can be private
+  const sbu = brands.find(b => b.id === brandId);
+  const canBePrivate = !!sbu?.private_projects;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,6 +72,7 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
       team_lead_id: teamLeadId || null,
       avatar_url: avatarUrl || null,
       brand_id: brandId || null,
+      ...(canBePrivate && isPrivate ? { is_private: true } : {}),
     });
 
     setLoading(false);
@@ -131,6 +138,13 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
               </SelectContent>
             </Select>
           </div>
+
+          {canBePrivate && sbu && (
+            <div className="space-y-2">
+              <Label>Who can see it</Label>
+              <PrivacyChoice value={isPrivate} onChange={setIsPrivate} sbuName={sbu.name} />
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="team-lead">Team Lead <span className="text-muted-foreground">(optional)</span></Label>

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ImageUpload from "@/components/ui/image-upload";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand, Project, ProjectStatus, User } from "@/types";
+import { PrivacyChoice } from "@/components/projects/PrivacyChoice";
 
 const PROJECT_STATUSES = [
   { value: "active",    label: "Active" },
@@ -31,6 +32,7 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
   const [brandId, setBrandId] = useState("");
   const [status, setStatus] = useState<ProjectStatus>("active");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [members, setMembers] = useState<User[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,6 +46,7 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
     setBrandId(project.brand_id ?? "");
     setStatus(project.status ?? "active");
     setAvatarUrl(project.avatar_url ?? "");
+    setIsPrivate(!!project.is_private);
     setError("");
 
     async function fetchData() {
@@ -57,6 +60,10 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
     }
     fetchData();
   }, [project, open]);
+
+  // Only projects under a sensitive SBU (Operations, Finance) can be private
+  const sbu = brands.find(b => b.id === brandId);
+  const canBePrivate = !!sbu?.private_projects;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,6 +80,8 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
         avatar_url: avatarUrl || null,
         brand_id: brandId || null,
         status,
+        // Moving it out of a sensitive SBU makes it public again
+        ...(project && "is_private" in project ? { is_private: canBePrivate && isPrivate } : {}),
       })
       .eq("id", project.id)
       .select("*, team_lead:users!team_lead_id(name)")
@@ -138,6 +147,13 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
               </SelectContent>
             </Select>
           </div>
+
+          {canBePrivate && sbu && (
+            <div className="space-y-2">
+              <Label>Who can see it</Label>
+              <PrivacyChoice value={isPrivate} onChange={setIsPrivate} sbuName={sbu.name} />
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="edit-proj-status">Status</Label>

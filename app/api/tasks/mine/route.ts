@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 import { withoutOthersScheduled } from "@/lib/task-scheduling";
-import { loadScope, taskInScope } from "@/lib/scope";
+import { loadScope, taskInScope, canSeeProject } from "@/lib/scope";
 
 export async function GET(req: NextRequest) {
   try {
@@ -61,10 +61,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json([], { status: 500 });
     }
 
+    // Private projects' tasks stay inside their SBU
+    const allowed = (data ?? []).filter(t => canSeeProject(scope, t.project));
     // Admins only see their SBUs (plus tasks they're on), never other people's scheduled tasks
     const visible = isAdmin
-      ? withoutOthersScheduled((data ?? []).filter(t => taskInScope(scope, t)), user.id)
-      : (data ?? []);
+      ? withoutOthersScheduled(allowed.filter(t => taskInScope(scope, t)), user.id)
+      : allowed;
     return NextResponse.json(visible);
   } catch (err: any) {
     console.error("[tasks/mine] unexpected error:", err);
