@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    // Scheduled tasks whose start date has arrived become Pending (backup for the nightly job;
+    // Scheduled tasks whose start date has arrived move to In Progress (backup for the nightly job;
     // harmless if migration 029 has not been run yet)
     await supabase.rpc("activate_scheduled_tasks");
 
@@ -63,10 +63,12 @@ export async function GET(req: NextRequest) {
 
     // Private projects' tasks stay inside their SBU
     const allowed = (data ?? []).filter(t => canSeeProject(scope, t.project));
-    // Admins only see their SBUs (plus tasks they're on), never other people's scheduled tasks
-    const visible = isAdmin
-      ? withoutOthersScheduled(allowed.filter(t => taskInScope(scope, t)), user.id)
-      : allowed;
+    // Admins only see their SBUs (plus tasks they're on). Nobody sees someone else's
+    // scheduled task: only the people on it, until its start date.
+    const visible = withoutOthersScheduled(
+      isAdmin ? allowed.filter(t => taskInScope(scope, t)) : allowed,
+      user.id,
+    );
     return NextResponse.json(visible);
   } catch (err: any) {
     console.error("[tasks/mine] unexpected error:", err);

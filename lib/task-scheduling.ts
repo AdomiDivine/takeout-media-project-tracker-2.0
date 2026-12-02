@@ -1,7 +1,7 @@
 // "Scheduled" tasks: logged ahead of time with a future start date and not
-// yet touched. They're private to the people on the task until the start
-// date arrives (then they become Pending) or someone moves them.
-// See supabase/migrations/029_scheduled_tasks.sql.
+// yet touched. They're private to the people on the task (not admins or super
+// admins) until the start date arrives (then they move to In Progress) or
+// someone moves them. See supabase/migrations/029 and 041.
 
 import { format } from "date-fns";
 

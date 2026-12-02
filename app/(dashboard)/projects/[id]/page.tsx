@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, FolderOpen, Archive, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderOpen, Archive, Pencil, Trash2, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import type { Project } from "@/types";
 import { loadScope } from "@/lib/scope";
 import { confirmAndDeleteProject } from "@/lib/projects";
+import { TaskList, type RowTask } from "@/components/projects/project-rows";
 import { PrivateTag } from "@/components/projects/PrivacyChoice";
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
@@ -33,6 +34,7 @@ export default function ProjectPage() {
   const [userId, setUserId] = useState("");
   const [archiving, setArchiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [sbuIds, setSbuIds] = useState<string[]>([]);
   const { tasks } = useTasks(id);
@@ -61,8 +63,21 @@ export default function ProjectPage() {
     || (userRole === "admin" && !!project?.brand_id && sbuIds.includes(project.brand_id));
   const isProjectLead = project?.team_lead_id === userId;
   const canManage = isAdminRole || isProjectLead;
-  // Delete: super admins, the SBU's leaders and whoever created it (same as the database rules)
+  // Delete / restore: super admins, the SBU's leaders and whoever created it (same as the database rules)
   const canDelete = isAdminRole || (!!userId && project?.created_by === userId);
+  // Archived projects are read-only until they're restored
+  const archived = project?.status === "archived";
+
+  async function handleRestore() {
+    if (!project) return;
+    setRestoring(true);
+    const supabase = createClient();
+    const { error } = await supabase.from("projects").update({ status: "active" }).eq("id", project.id);
+    setRestoring(false);
+    if (error) { window.alert(error.message); return; }
+    setProject({ ...project, status: "active" });
+    router.refresh();
+  }
 
   async function handleDelete() {
     if (!project) return;
@@ -149,17 +164,31 @@ export default function ProjectPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
-            <Badge variant="outline" className="text-[10px] text-status-completed border-status-completed/30 bg-status-completed/10">
-              Active
-            </Badge>
+            {archived ? (
+              <Badge variant="outline" className="text-[10px] text-muted-foreground">Archived</Badge>
+            ) : (
+              <Badge variant="outline" className="text-[10px] text-status-completed border-status-completed/30 bg-status-completed/10">
+                Active
+              </Badge>
+            )}
+            {archived && canDelete && (
+              <Button size="sm" className="gap-1.5 text-xs h-7 bg-brand hover:bg-brand/90 text-white"
+                disabled={restoring} onClick={handleRestore}>
+                <RotateCcw size={12} />
+                {restoring ? "Restoring…" : "Restore"}
+              </Button>
+            )}
             {canManage && (
               <>
-                <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7" onClick={() => setEditOpen(true)}>
+                <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7"
+                  disabled={archived} title={archived ? "Restore the project first" : undefined}
+                  onClick={() => setEditOpen(true)}>
                   <Pencil size={12} /> Edit
                 </Button>
                 <Button
                   size="sm" variant="outline" className="gap-1.5 text-xs h-7"
-                  disabled={archiving} onClick={handleArchive}
+                  disabled={archiving || archived} title={archived ? "Already archived" : undefined}
+                  onClick={handleArchive}
                 >
                   <Archive size={12} />
                   {archiving ? "Archiving…" : "Archive"}
@@ -189,10 +218,22 @@ export default function ProjectPage() {
         <StatCard label="Overdue"      value={stats.overdue}     color="text-status-overdue" />
       </div>
 
-      {/* Kanban */}
-      <div className="bg-card border border-border rounded-xl p-5">
-        <ProjectKanban projectId={id} />
-      </div>
+      {/* Tasks: the board while active; a plain read-only list once archived */}
+      {archived ? (
+        <div className="bg-card border border-border rounded-xl p-5 space-y-3">
+          <p className="text-sm font-semibold">Tasks <span className="text-muted-foreground font-normal">({tasks.length})</span></p>
+          <TaskList
+            tasks={tasks as unknown as RowTask[]}
+            nameOf={t => [t.creator?.name, ...(t.members ?? []).map(m => m.user?.name)]
+              .filter((n, i, all): n is string => !!n && all.indexOf(n) === i).join(", ")}
+            empty="No tasks in this project."
+          />
+        </div>
+      ) : (
+        <div className="bg-card border border-border rounded-xl p-5">
+          <ProjectKanban projectId={id} />
+        </div>
+      )}
 
       <EditProjectModal
         open={editOpen}
