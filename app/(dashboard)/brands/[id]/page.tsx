@@ -15,6 +15,7 @@ import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
 import { fetchLeaders, type Leader } from "@/lib/sbu-leaders";
 import { cn } from "@/lib/utils";
+import ProgressRing from "@/components/dashboard/ProgressRing";
 import type { Brand, Project, Task, User } from "@/types";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -223,24 +224,18 @@ export default function BrandPage() {
       {!canSeeInside && (
         <div className="flex flex-col items-center justify-center py-14 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
           <Lock size={28} className="opacity-30" />
-          <p className="text-sm">You&apos;re not in this SBU, so its work isn&apos;t shown to you.</p>
+          <p className="text-sm">Not available for you</p>
         </div>
       )}
 
-      {/* Overview: the SBU's tasks at a glance */}
+      {/* Overview: the SBU's tasks at a glance. Each count opens those tasks. */}
       {canManage && (
-        <div className="space-y-3">
-          <h3 className="font-semibold text-sm">Overview</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <StatTile label="People" value={people.length} />
-            <StatTile label="Total tasks" value={stats.total} />
-            <StatTile label="Pending" value={stats.pending} />
-            <StatTile label="In progress" value={stats.in_progress} className="text-status-in-progress" />
-            <StatTile label="Overdue" value={stats.overdue} className="text-status-overdue" />
-            <StatTile label="Completed" value={stats.completed} className="text-status-completed"
-              hint={stats.total > 0 ? `${Math.round((stats.completed / stats.total) * 100)}% done` : undefined} />
-          </div>
-        </div>
+        <ProgressRing
+          stats={stats}
+          title={`${brand.name} progress`}
+          subtitle={`${people.length} ${people.length === 1 ? "person" : "people"} · ${shownProjects.length} ${shownProjects.length === 1 ? "project" : "projects"}. Click a number to see those tasks.`}
+          linkFor={(key) => `/tasks?sbu=${id}${key === "all" ? "" : `&status=${key}`}`}
+        />
       )}
 
       {/* Projects: click one to see its tasks */}
@@ -313,10 +308,8 @@ export default function BrandPage() {
                 const pTasks = tasks.filter(t =>
                   t.created_by === p.id || (t.members ?? []).some(m => m.user?.id === p.id));
                 return (
-                  <Expandable
-                    key={p.id}
-                    head={
-                      <>
+                  <Link key={p.id} href={`/members/${p.id}`}
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors">
                         <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
                           {p.avatar_url
                             ? <img src={p.avatar_url} alt={p.name} className="w-full h-full object-cover" />
@@ -329,14 +322,7 @@ export default function BrandPage() {
                           </p>
                         </div>
                         <MiniCounts c={countTasks(pTasks)} />
-                      </>
-                    }
-                  >
-                    <TaskList tasks={pTasks} nameOf={nameOf} showProject empty="No tasks yet." />
-                    <Link href={`/members/${p.id}`} className="inline-block text-xs text-brand hover:underline mt-2 px-1">
-                      View profile and learning →
-                    </Link>
-                  </Expandable>
+                  </Link>
                 );
               })}
             </div>
@@ -383,16 +369,6 @@ export default function BrandPage() {
           onInvited={(email) => { setInviteOpen(false); setInviteSentTo(email); fetchData(); }}
         />
       )}
-    </div>
-  );
-}
-
-function StatTile({ label, value, className, hint }: { label: string; value: number; className?: string; hint?: string }) {
-  return (
-    <div className="bg-card border border-border rounded-xl p-4">
-      <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
-      <p className={cn("text-2xl font-bold mt-1 tabular-nums", className)}>{value}</p>
-      {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
     </div>
   );
 }

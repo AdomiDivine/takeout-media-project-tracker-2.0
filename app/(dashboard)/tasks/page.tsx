@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckSquare, MoreVertical, Calendar, AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { CheckSquare, MoreVertical, Calendar, AlertTriangle, ArrowLeft, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,19 @@ export default function TasksPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  // Opened from an SBU's overview (/tasks?sbu=...): only that SBU's people's tasks
+  const sbuId = searchParams.get("sbu");
+  const [sbu, setSbu] = useState<{ name: string; peopleIds: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!sbuId) return;
+    const supabase = createClient();
+    Promise.all([
+      supabase.from("brands").select("name").eq("id", sbuId).maybeSingle(),
+      supabase.from("users").select("id").eq("brand_id", sbuId),
+    ]).then(([{ data: b }, { data: people }]) => {
+      setSbu({ name: b?.name ?? "SBU", peopleIds: new Set((people ?? []).map(p => p.id as string)) });
+    });
+  }, [sbuId]);
 
   useEffect(() => {
     async function fetchData() {
@@ -75,7 +89,12 @@ export default function TasksPage() {
     fetchData();
   }, []);
 
-  const filtered = tasks.filter(t => {
+  // A task belongs to an SBU when one of its people made it or is on it
+  const scoped = !sbuId ? tasks : !sbu ? [] : tasks.filter(t =>
+    sbu.peopleIds.has(t.created_by)
+    || ((t as any).members ?? []).some((m: any) => m.user && sbu.peopleIds.has(m.user.id)));
+
+  const filtered = scoped.filter(t => {
     if (statusFilter !== "all" && t.status !== statusFilter) return false;
     if (projectFilter === "none" ? !!t.project_id : projectFilter !== "all" && t.project_id !== projectFilter) return false;
     if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
@@ -83,12 +102,12 @@ export default function TasksPage() {
   });
 
   const counts: Record<string, number> = {
-    all: tasks.length,
-    scheduled: tasks.filter(t => t.status === "scheduled").length,
-    pending: tasks.filter(t => t.status === "pending").length,
-    in_progress: tasks.filter(t => t.status === "in_progress").length,
-    overdue: tasks.filter(t => t.status === "overdue").length,
-    completed: tasks.filter(t => t.status === "completed").length,
+    all: scoped.length,
+    scheduled: scoped.filter(t => t.status === "scheduled").length,
+    pending: scoped.filter(t => t.status === "pending").length,
+    in_progress: scoped.filter(t => t.status === "in_progress").length,
+    overdue: scoped.filter(t => t.status === "overdue").length,
+    completed: scoped.filter(t => t.status === "completed").length,
   };
 
   async function handleMarkDone(task: Task) {
@@ -121,8 +140,20 @@ export default function TasksPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Tasks</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">All your tasks and assignments</p>
+          {sbuId && (
+            <Link href={`/brands/${sbuId}`} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground mb-1">
+              <ArrowLeft size={13} /> Back to {sbu?.name ?? "SBU"}
+            </Link>
+          )}
+          <h2 className="text-lg font-semibold">{sbuId ? `${sbu?.name ?? "SBU"} tasks` : "Tasks"}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
+            {sbuId ? `Tasks made by or shared with people in ${sbu?.name ?? "this SBU"}` : "All your tasks and assignments"}
+            {sbuId && (
+              <Link href="/tasks" className="inline-flex items-center gap-0.5 text-brand hover:underline">
+                <X size={11} /> Show all my tasks
+              </Link>
+            )}
+          </p>
         </div>
         {isAdmin && (
           <Button onClick={() => setNewTaskOpen(true)} size="sm" className="bg-brand hover:bg-brand/90 text-white gap-1.5">
@@ -179,7 +210,7 @@ export default function TasksPage() {
       </div>
 
       {/* Task list */}
-      {loading ? (
+      {loading || (sbuId && !sbu) ? (
         <div className="space-y-2">
           {[1,2,3,4,5].map(i => <div key={i} className="h-20 bg-muted rounded-xl animate-pulse" />)}
         </div>

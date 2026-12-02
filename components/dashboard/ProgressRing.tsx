@@ -1,13 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
-type StatusKey = "all" | "completed" | "in_progress" | "pending" | "overdue";
+export type StatusKey = "all" | "completed" | "in_progress" | "pending" | "overdue";
 
 interface ProgressRingProps {
   stats: { total: number; completed: number; in_progress: number; pending: number; overdue: number };
   activeFilter?: StatusKey;
   onFilterChange?: (key: StatusKey) => void;
+  /** Small heading above the message (default "Overall Progress") */
+  title?: string;
+  /** Line under the message (default "You're doing great. Keep it up!") */
+  subtitle?: string;
+  /** Make each count a link, e.g. to a list of those tasks */
+  linkFor?: (key: StatusKey) => string;
 }
 
 function getMotivation(pct: number) {
@@ -19,7 +26,7 @@ function getMotivation(pct: number) {
   return "All done! 🎉";
 }
 
-export default function ProgressRing({ stats, activeFilter = "all", onFilterChange }: ProgressRingProps) {
+export default function ProgressRing({ stats, activeFilter = "all", onFilterChange, title = "Overall Progress", subtitle = "You're doing great. Keep it up!", linkFor }: ProgressRingProps) {
   const pct = stats.total === 0 ? 0 : Math.round((stats.completed / stats.total) * 100);
 
   // Pie of task statuses (same colours as the old Task Overview chart); % complete in the middle
@@ -68,25 +75,27 @@ export default function ProgressRing({ stats, activeFilter = "all", onFilterChan
       </div>
 
       <div className="flex-1 min-w-0">
-        <p className="text-xs text-muted-foreground uppercase tracking-wider mb-0.5">Overall Progress</p>
+        <p className="text-xs text-muted-foreground uppercase tracking-wider mb-0.5">{title}</p>
         <p className="text-lg font-bold mb-0.5">{getMotivation(pct)}</p>
-        <p className="text-xs text-muted-foreground mb-4">You&apos;re doing great. Keep it up!</p>
+        <p className="text-xs text-muted-foreground mb-4">{subtitle}</p>
 
         <div className="flex gap-3 flex-wrap">
-          {chips.map(({ key, label, value, color, dot }) => (
-            <button
-              key={key}
-              onClick={() => onFilterChange?.(key)}
-              className={`flex flex-col items-center px-2 py-1 rounded-lg transition-colors ${
-                activeFilter === key
-                  ? "bg-brand/10 ring-1 ring-brand/30"
-                  : "hover:bg-muted/60"
-              }`}
-            >
-              <p className={`text-lg font-bold leading-none ${color}`}>{value}</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5 whitespace-nowrap">{label}</p>
-            </button>
-          ))}
+          {chips.map(({ key, label, value, color }) => {
+            const inner = (
+              <>
+                <p className={`text-lg font-bold leading-none ${color}`}>{value}</p>
+                <p className="text-[10px] text-muted-foreground mt-0.5 whitespace-nowrap">{label}</p>
+              </>
+            );
+            const cls = `flex flex-col items-center px-2 py-1 rounded-lg transition-colors ${
+              !linkFor && activeFilter === key ? "bg-brand/10 ring-1 ring-brand/30" : "hover:bg-muted/60"
+            }`;
+            return linkFor ? (
+              <Link key={key} href={linkFor(key)} className={cls} title={`See ${label.toLowerCase()}`}>{inner}</Link>
+            ) : (
+              <button key={key} onClick={() => onFilterChange?.(key)} className={cls}>{inner}</button>
+            );
+          })}
         </div>
       </div>
     </div>
