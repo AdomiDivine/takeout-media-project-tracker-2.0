@@ -91,8 +91,21 @@ export default function AcceptInvitePage() {
       setResuming(true); // if a later step fails, trying again won't need the link
     }
 
-    const { data: updated, error: updateError } = await supabase.auth.updateUser({ password });
-    if (updateError) { setLoading(false); setError(updateError.message); return; }
+    // Supabase's login server sometimes times out here (the error then reads "{}"): try once more
+    let { data: updated, error: updateError } = await supabase.auth.updateUser({ password });
+    if (updateError && isServerHiccup(updateError)) {
+      console.error("[accept-invite] password save failed, retrying:", updateError.status, updateError.message);
+      await new Promise(r => setTimeout(r, 1500));
+      ({ data: updated, error: updateError } = await supabase.auth.updateUser({ password }));
+    }
+    if (updateError) {
+      console.error("[accept-invite] password save failed:", updateError.status, updateError.code, updateError.message);
+      setLoading(false);
+      setError(isServerHiccup(updateError)
+        ? "We couldn't save your password because the login server didn't respond. Your link still works: please press \"Create my account\" again in a minute."
+        : updateError.message);
+      return;
+    }
 
     // Save their role and photo on the profile
     if (updated.user) await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", updated.user.id);
@@ -196,4 +209,10 @@ export default function AcceptInvitePage() {
       </CardFooter>
     </Card>
   );
+}
+
+// A timeout or server error from Supabase's login server (not a problem with what they typed)
+function isServerHiccup(err: { status?: number; message?: string }) {
+  const msg = (err.message ?? "").trim();
+  return !msg || msg === "{}" || (err.status ?? 0) >= 500 || err.status === 0;
 }
