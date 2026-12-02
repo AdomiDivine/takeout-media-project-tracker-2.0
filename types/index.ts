@@ -1,7 +1,7 @@
 import type { NotificationPrefs } from "@/lib/notification-prefs";
 
 export type UserRole = "super_admin" | "admin" | "member";
-export type ProjectStatus = "active" | "on_hold" | "completed";
+export type ProjectStatus = "active" | "on_hold" | "completed" | "archived";
 export type TaskStatus = "scheduled" | "pending" | "in_progress" | "completed" | "overdue";
 export type TaskPriority = "high" | "medium" | "low";
 export type LearningType = "book" | "course" | "video" | "podcast" | "article" | "other";

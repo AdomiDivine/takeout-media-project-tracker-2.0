@@ -103,3 +103,12 @@ export function canSeeProject(
   if (scope.isSuperAdmin || project.created_by === scope.userId) return true;
   return !!project.brand_id && (project.brand_id === scope.ownSbuId || scope.sbuIds.includes(project.brand_id));
 }
+
+/**
+ * Can edit, archive, restore or delete a project (matches the database rules):
+ * super admins any project, admins the projects of SBUs they lead, anyone the projects they created.
+ */
+export function canManageProject(scope: Scope, project: { brand_id?: string | null; created_by?: string | null }) {
+  if (scope.isSuperAdmin || project.created_by === scope.userId) return true;
+  return scope.role === "admin" && !!project.brand_id && scope.sbuIds.includes(project.brand_id);
+}
