@@ -285,6 +285,23 @@ export default function SettingsPage() {
     setUpdatingRole(null);
   }
 
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  async function handleCancelInvite(member: User) {
+    if (!window.confirm(`Cancel the invite to ${member.name} (${member.email})?
+
+Their invite link will stop working and they'll be removed from the team list. You can invite them again afterwards.`)) return;
+    setCancelling(member.id);
+    const res = await fetch("/api/users/cancel-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: member.id }),
+    });
+    setCancelling(null);
+    if (res.ok) { setAllUsers(prev => prev.filter(u => u.id !== member.id)); return; }
+    const data = await res.json().catch(() => ({}));
+    window.alert(data.error ?? "Couldn't cancel the invite. Please try again.");
+  }
+
   async function handleResendInvite(member: User) {
     setResending(member.id);
     const res = await fetch("/api/users/resend-invite", {
@@ -534,16 +551,20 @@ export default function SettingsPage() {
                     {/* Actions */}
                     <div className="flex items-center gap-2 flex-shrink-0">
                       {/* Invited but never finished joining: send a fresh link */}
-                      {pendingInviteIds.has(member.id) && !deactivatedIds.has(member.id) && canDeactivateUser(user, member) && (
-                        resent.has(member.id) ? (
+                      {pendingInviteIds.has(member.id) && !deactivatedIds.has(member.id) && canDeactivateUser(user, member) && (<>
+                        {resent.has(member.id) ? (
                           <span className="text-xs text-status-completed">New link sent</span>
                         ) : (
                           <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
-                            disabled={resending === member.id} onClick={() => handleResendInvite(member)}>
+                            disabled={resending === member.id || cancelling === member.id} onClick={() => handleResendInvite(member)}>
                             {resending === member.id ? "Sending…" : "Resend invite"}
                           </Button>
-                        )
-                      )}
+                        )}
+                        <Button type="button" variant="outline" size="sm" className="h-7 text-xs text-status-overdue hover:text-status-overdue"
+                          disabled={resending === member.id || cancelling === member.id} onClick={() => handleCancelInvite(member)}>
+                          {cancelling === member.id ? "Cancelling…" : "Cancel invite"}
+                        </Button>
+                      </>)}
                       {/* Super admins can change anyone's role except their own */}
                       {isSuperAdmin && member.id !== user?.id && (
                         <Select

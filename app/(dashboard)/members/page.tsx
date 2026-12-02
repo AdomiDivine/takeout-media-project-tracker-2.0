@@ -35,6 +35,25 @@ export default function MembersPage() {
   const [resending, setResending] = useState<string | null>(null);
   const [resent, setResent] = useState<Set<string>>(new Set());
 
+  // Cancel invite: removes an unaccepted invite (e.g. a mistyped email)
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  async function cancelInvite(e: React.MouseEvent, m: User) {
+    e.preventDefault(); e.stopPropagation(); // the row is a link to their profile
+    if (!window.confirm(`Cancel the invite to ${m.name} (${m.email})?
+
+Their invite link will stop working and they'll be removed from the team list. You can invite them again afterwards.`)) return;
+    setCancelling(m.id);
+    const res = await fetch("/api/users/cancel-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: m.id }),
+    });
+    setCancelling(null);
+    if (res.ok) { setMembers(prev => prev.filter(x => x.id !== m.id)); return; }
+    const data = await res.json().catch(() => ({}));
+    window.alert(data.error ?? "Couldn't cancel the invite. Please try again.");
+  }
+
   async function resendInvite(e: React.MouseEvent, m: User) {
     e.preventDefault(); e.stopPropagation(); // the row is a link to their profile
     setResending(m.id);
@@ -195,14 +214,20 @@ export default function MembersPage() {
                 {status?.pending_invite && !deactivated ? (
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground truncate">Invite not accepted</p>
-                    {resent.has(m.id) ? (
-                      <p className="text-[11px] text-status-completed">New link sent</p>
-                    ) : (
-                      <button type="button" onClick={(e) => resendInvite(e, m)} disabled={resending === m.id}
-                        className="text-[11px] text-brand hover:underline disabled:opacity-60">
-                        {resending === m.id ? "Sending…" : "Resend invite"}
+                    <div className="flex items-center gap-2">
+                      {resent.has(m.id) ? (
+                        <p className="text-[11px] text-status-completed">New link sent</p>
+                      ) : (
+                        <button type="button" onClick={(e) => resendInvite(e, m)} disabled={resending === m.id || cancelling === m.id}
+                          className="text-[11px] text-brand hover:underline disabled:opacity-60">
+                          {resending === m.id ? "Sending…" : "Resend"}
+                        </button>
+                      )}
+                      <button type="button" onClick={(e) => cancelInvite(e, m)} disabled={resending === m.id || cancelling === m.id}
+                        className="text-[11px] text-muted-foreground hover:text-status-overdue hover:underline disabled:opacity-60">
+                        {cancelling === m.id ? "Cancelling…" : "Cancel"}
                       </button>
-                    )}
+                    </div>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground truncate"
