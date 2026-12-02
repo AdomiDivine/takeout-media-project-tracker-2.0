@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 export async function POST(req: NextRequest) {
   const userSupabase = await createUserClient();
@@ -13,13 +14,16 @@ export async function POST(req: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  const { data: adminProfile } = await supabase.from("users").select("role, name").eq("id", user.id).single();
-  if (!["super_admin", "admin"].includes(adminProfile?.role ?? "")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const scope = await loadScope(supabase, user.id);
+  if (!scope.isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { materialId, observableImpact, comment, followUpRequired, opsNotes } = await req.json();
   if (!materialId) return NextResponse.json({ error: "materialId required" }, { status: 400 });
+
+  // Admins can only review learning for people in their SBU(s)
+  const { data: owner } = await supabase.from("learning_materials").select("user_id").eq("id", materialId).maybeSingle();
+  if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!canSeePerson(scope, owner.user_id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { data: material, error: updateError } = await supabase
     .from("learning_materials")

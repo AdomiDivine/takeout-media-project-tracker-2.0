@@ -19,6 +19,7 @@ import NotificationsSection from "@/components/settings/NotificationsSection";
 import SessionsSection from "@/components/settings/SessionsSection";
 import { cn } from "@/lib/utils";
 import { fetchGenders, GENDER_OPTIONS, saveMyGender, type Gender } from "@/lib/gender";
+import { loadScope, canSeePerson } from "@/lib/scope";
 import { fetchSbus, type Sbu } from "@/lib/sbu";
 import { SbuSelect } from "@/components/ui/sbu-select";
 import type { User } from "@/types";
@@ -219,8 +220,12 @@ export default function SettingsPage() {
         setAvatarUrl(data.avatar_url ?? "");
 
         if (["super_admin", "admin"].includes(data.role)) {
-          const { data: users } = await supabase.from("users").select("*").order("name");
-          if (users) setAllUsers(users as User[]);
+          const [{ data: users }, scope] = await Promise.all([
+            supabase.from("users").select("*").order("name"),
+            loadScope(supabase, authUser.id),
+          ]);
+          // Admins only manage the people in the SBU(s) they manage
+          if (users) setAllUsers((users as User[]).filter(u => canSeePerson(scope, u.id)));
           const statusRes = await fetch("/api/users/status");
           if (statusRes.ok) {
             const { users: statuses } = await statusRes.json() as { users: Record<string, { deactivated: boolean; pending_invite?: boolean }> };

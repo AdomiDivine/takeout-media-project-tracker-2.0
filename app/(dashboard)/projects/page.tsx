@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { createClient } from "@/lib/supabase/client";
 import NewProjectModal from "@/components/projects/NewProjectModal";
 import type { Project } from "@/types";
+import { loadScope, projectInScope } from "@/lib/scope";
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -26,7 +27,9 @@ export default function ProjectsPage() {
       supabase.from("users").select("role").eq("id", user.id).single(),
     ]);
 
-    if (proj) setProjects(proj as Project[]);
+    // Only their own SBU(s)' projects (super admins: all)
+    const scope = await loadScope(supabase, user.id);
+    if (proj) setProjects((proj as Project[]).filter(p => projectInScope(scope, p)));
     if (profile) setUserRole(profile.role);
     setLoading(false);
   }

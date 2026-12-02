@@ -1,23 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { createClient as createUserClient } from "@/lib/supabase/server";
+import { taskAccess } from "@/lib/task-access";
 
-function serviceClient() {
-  return createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
-
+// GET ?taskId= — a task's comments (only for people who can see the task)
 export async function GET(req: NextRequest) {
   const taskId = req.nextUrl.searchParams.get("taskId");
-  if (!taskId) return NextResponse.json([], { status: 400 });
+  const access = await taskAccess(taskId);
+  if (access instanceof NextResponse) return NextResponse.json([], { status: access.status });
+  if (!access.canSee) return NextResponse.json([], { status: 403 });
 
-  const supabase = serviceClient();
-  const { data, error } = await supabase
+  const { data, error } = await access.supabase
     .from("task_comments")
     .select("id, content, created_at, user:users(name)")
-    .eq("task_id", taskId)
+    .eq("task_id", taskId!)
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -28,21 +22,19 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(data ?? []);
 }
 
+// POST { taskId, content } — add a comment (only on tasks you can see)
 export async function POST(req: NextRequest) {
   try {
-    const userSupabase = await createUserClient();
-    const { data: { user }, error: authError } = await userSupabase.auth.getUser();
-    if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { taskId, content } = await req.json();
-    if (!taskId || !content?.trim()) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 });
-    }
+    if (!content?.trim()) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
 
-    const supabase = serviceClient();
-    const { error } = await supabase.from("task_comments").insert({
+    const access = await taskAccess(taskId);
+    if (access instanceof NextResponse) return access;
+    if (!access.canSee) return NextResponse.json({ error: "You can't comment on this task" }, { status: 403 });
+
+    const { error } = await access.supabase.from("task_comments").insert({
       task_id: taskId,
-      user_id: user.id,
+      user_id: access.userId,
       content: content.trim(),
     });
 

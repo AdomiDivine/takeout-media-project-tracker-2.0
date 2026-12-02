@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, canSeePerson } from "@/lib/scope";
 import { sendEmail } from "@/lib/email";
 import { inviteEmail } from "@/lib/invite-email";
 
@@ -24,10 +25,11 @@ export async function POST(req: NextRequest) {
 
     const [{ data: caller }, { data: target }] = await Promise.all([
       supabase.from("users").select("role, name").eq("id", user.id).single(),
-      supabase.from("users").select("id, name, email, role").eq("id", userId).single(),
+      supabase.from("users").select("*").eq("id", userId).single(),
     ]);
     if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    const allowed = caller?.role === "super_admin" || (caller?.role === "admin" && target.role === "member");
+    const allowed = caller?.role === "super_admin"
+      || (caller?.role === "admin" && target.role === "member" && canSeePerson(await loadScope(supabase, user.id), target.id));
     if (!allowed) return NextResponse.json({ error: "You can't resend this invite" }, { status: 403 });
 
     // Only for people who haven't finished joining
@@ -57,7 +59,8 @@ export async function POST(req: NextRequest) {
 
     const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}`
       + (otpType === "email" ? "&type=email" : "")
-      + (target.role === "member" ? "&member=1" : "");
+      + (target.role === "member" ? "&member=1" : "")
+      + (target.brand_id ? "&placed=1" : "");
 
     try {
       await sendEmail({ to: target.email, ...inviteEmail({ name: target.name, inviterName: caller?.name ?? null, acceptUrl, resend: true }) });

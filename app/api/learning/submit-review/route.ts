@@ -31,15 +31,21 @@ export async function POST(req: NextRequest) {
 
   // Get submitter name and material title for the notification message
   const [{ data: profile }, { data: material }] = await Promise.all([
-    supabase.from("users").select("name").eq("id", user.id).single(),
+    supabase.from("users").select("*").eq("id", user.id).single(),
     supabase.from("learning_materials").select("title").eq("id", materialId).single(),
   ]);
 
-  // Fetch all admin users to notify
-  const { data: admins } = await supabase
-    .from("users")
-    .select("id")
-    .in("role", ["super_admin", "admin"]);
+  // Notify super admins and the admin(s) managing this person's SBU
+  const [{ data: supers }, { data: sbu }] = await Promise.all([
+    supabase.from("users").select("id").eq("role", "super_admin"),
+    profile?.brand_id
+      ? supabase.from("brands").select("brand_manager_id").eq("id", profile.brand_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const adminIds = new Set<string>((supers ?? []).map((a: { id: string }) => a.id));
+  if (sbu?.brand_manager_id) adminIds.add(sbu.brand_manager_id);
+  adminIds.delete(user.id);
+  const admins = [...adminIds].map(id => ({ id }));
 
   if (admins && admins.length > 0) {
     const notifications = admins.map((a: any) => ({

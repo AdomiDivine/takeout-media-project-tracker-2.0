@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 import { withoutOthersScheduled } from "@/lib/task-scheduling";
+import { loadScope, taskInScope } from "@/lib/scope";
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,14 +25,9 @@ export async function GET(req: NextRequest) {
 
     const projectId = req.nextUrl.searchParams.get("projectId");
 
-    // Get the user's role
-    const { data: profile } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    const isAdmin = ["super_admin", "admin"].includes(profile?.role ?? "");
+    // Super admins: everything. Admins: their own work + their SBUs. Members: their own work.
+    const scope = await loadScope(supabase, user.id);
+    const isAdmin = scope.isAdmin;
 
     let query = supabase
       .from("tasks")
@@ -65,8 +61,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json([], { status: 500 });
     }
 
-    // Admins see everything except other people's scheduled tasks
-    const visible = isAdmin ? withoutOthersScheduled(data ?? [], user.id) : (data ?? []);
+    // Admins only see their SBUs (plus tasks they're on), never other people's scheduled tasks
+    const visible = isAdmin
+      ? withoutOthersScheduled((data ?? []).filter(t => taskInScope(scope, t)), user.id)
+      : (data ?? []);
     return NextResponse.json(visible);
   } catch (err: any) {
     console.error("[tasks/mine] unexpected error:", err);

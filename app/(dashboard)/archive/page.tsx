@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import type { Project } from "@/types";
+import { loadScope, projectInScope } from "@/lib/scope";
 
 export default function ArchivePage() {
   const router = useRouter();
@@ -26,7 +27,9 @@ export default function ArchivePage() {
       supabase.from("users").select("role").eq("id", user.id).single(),
     ]);
 
-    if (proj) setProjects(proj as Project[]);
+    // Only their own SBU(s)' projects (super admins: all)
+    const scope = await loadScope(supabase, user.id);
+    if (proj) setProjects((proj as Project[]).filter(p => projectInScope(scope, p)));
     if (profile) setUserRole(profile.role);
     setLoading(false);
   }

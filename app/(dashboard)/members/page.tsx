@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { withoutScheduled } from "@/lib/task-scheduling";
 import { fetchGenders, genderLabel, type Gender } from "@/lib/gender";
 import type { User } from "@/types";
+import { loadScope, canSeePerson, type Scope } from "@/lib/scope";
 
 type Counts = { total: number; in_progress: number; overdue: number; completed: number };
 
@@ -30,6 +31,7 @@ export default function MembersPage() {
   }, [inviteSentTo]);
   const [genders, setGenders] = useState<Record<string, Gender>>({});
   const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
+  const [scope, setScope] = useState<Scope | null>(null);
   const { statuses, refresh: refreshStatuses } = useUserStatuses();
   // Resend invite: who is being sent right now, and who was just sent one
   const [resending, setResending] = useState<string | null>(null);
@@ -71,16 +73,19 @@ Their invite link will stop working and they'll be removed from the team list. Y
   const fetchData = useCallback(async () => {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    const [{ data: users }, { data: taskRows }, { data: me }, { data: sbuRows }] = await Promise.all([
+    const [{ data: users }, { data: taskRows }, { data: me }, { data: sbuRows }, myScope] = await Promise.all([
       supabase.from("users").select("*").in("role", ["member"]).order("name"),
       supabase.from("tasks").select("id, created_by, status").is("deleted_at", null),
       user ? supabase.from("users").select("role").eq("id", user.id).single() : Promise.resolve({ data: null }),
-      supabase.from("brands").select("id, name"),
+      supabase.from("brands").select("id, name").order("name"),
+      user ? loadScope(supabase, user.id) : Promise.resolve(null),
     ]);
     setSbuNames(Object.fromEntries((sbuRows ?? []).map(b => [b.id, b.name])));
+    setScope(myScope);
 
     let tasks = taskRows;
-    if (users) setMembers(users as User[]);
+    // Admins only see the people in the SBU(s) they manage
+    if (users) setMembers((users as User[]).filter(u => !myScope || canSeePerson(myScope, u.id)));
     setGenders(await fetchGenders());
     setViewerRole(me?.role ?? "");
 
@@ -252,6 +257,10 @@ Their invite link will stop working and they'll be removed from the team list. Y
       <InviteMemberDialog
         open={inviteOpen}
         canInviteAdmins={viewerRole === "super_admin"}
+        sbuOptions={Object.entries(sbuNames)
+          .filter(([id]) => !scope || scope.isSuperAdmin || scope.sbuIds.includes(id))
+          .map(([id, name]) => ({ id, name }))}
+        sbuOptional={viewerRole === "super_admin"}
         onClose={() => setInviteOpen(false)}
         onInvited={(email) => { setInviteOpen(false); setInviteSentTo(email); fetchData(); refreshStatuses(); }}
       />

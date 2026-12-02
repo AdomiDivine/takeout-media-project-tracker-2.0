@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, loadScopedTask, taskInScope } from "@/lib/scope";
 
 export async function POST(req: NextRequest) {
   const userSupabase = await createUserClient();
@@ -15,15 +16,11 @@ export async function POST(req: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  // Fetch the task and caller's role in one shot
-  const [{ data: task }, { data: profile }] = await Promise.all([
-    supabase.from("tasks").select("created_by").eq("id", taskId).single(),
-    supabase.from("users").select("role").eq("id", user.id).single(),
-  ]);
-
+  const [task, scope] = await Promise.all([loadScopedTask(supabase, taskId), loadScope(supabase, user.id)]);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
-  const isAdmin = ["super_admin", "admin"].includes(profile?.role ?? "");
+  // Admins can delete tasks in their SBUs; super admins any task
+  const isAdmin = scope.isAdmin && taskInScope(scope, task);
   const isCreator = task.created_by === user.id;
 
   if (!isAdmin && !isCreator) {

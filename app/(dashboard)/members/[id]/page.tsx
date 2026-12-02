@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useUserStatuses } from "@/lib/hooks/useUserStatuses";
 import { withoutScheduled } from "@/lib/task-scheduling";
+import { loadScope, canSeePerson } from "@/lib/scope";
 import { fetchGenders, genderLabel } from "@/lib/gender";
 import type { User, Task } from "@/types";
 
@@ -54,10 +55,16 @@ export default function MemberDetailPage() {
   const [activeTab, setActiveTab] = useState<"all" | "in_progress" | "completed" | "overdue">("all");
   const { statuses } = useUserStatuses();
   const [gender, setGender] = useState<string | null>(null);
+  const [outsideScope, setOutsideScope] = useState(false);
 
   useEffect(() => {
     async function fetchData() {
       const supabase = createClient();
+
+      // Admins can only open people in the SBU(s) they manage
+      const { data: { user } } = await supabase.auth.getUser();
+      const scope = user ? await loadScope(supabase, user.id) : null;
+      if (!scope || !canSeePerson(scope, id)) { setOutsideScope(true); setLoading(false); return; }
 
       const [{ data: memberData }, { data: createdTasks }, { data: memberTaskIds }, { data: activityData }] =
         await Promise.all([
@@ -97,6 +104,17 @@ export default function MemberDetailPage() {
         <div className="grid grid-cols-5 gap-3">
           {[1,2,3,4,5].map(i => <div key={i} className="h-20 bg-muted rounded-xl animate-pulse" />)}
         </div>
+      </div>
+    );
+  }
+
+  if (outsideScope) {
+    return (
+      <div className="space-y-3">
+        <Link href="/members" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft size={14} /> Members
+        </Link>
+        <p className="text-muted-foreground">This person isn&apos;t in an SBU you manage, so you can&apos;t see their work.</p>
       </div>
     );
   }

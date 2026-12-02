@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, loadScopedTask, taskInScope } from "@/lib/scope";
 
 export async function PATCH(req: NextRequest) {
   try {
@@ -15,26 +16,15 @@ export async function PATCH(req: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { data: profile } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    const isAdmin = ["super_admin", "admin", "team_lead"].includes(profile?.role ?? "");
-
     const body = await req.json();
     const { taskId, ...fields } = body;
     if (!taskId) return NextResponse.json({ error: "Missing taskId" }, { status: 400 });
 
-    const { data: task } = await supabase
-      .from("tasks")
-      .select("created_by")
-      .eq("id", taskId)
-      .is("deleted_at", null)
-      .single();
-    if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    const [scope, task] = await Promise.all([loadScope(supabase, user.id), loadScopedTask(supabase, taskId)]);
+    if (!task || task.deleted_at) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
+    // Admins can fully edit tasks in their SBUs; super admins any task
+    const isAdmin = scope.isAdmin && taskInScope(scope, task);
     const isCreator = task.created_by === user.id;
 
     let isAssignee = false;

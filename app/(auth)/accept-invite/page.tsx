@@ -37,17 +37,23 @@ export default function AcceptInvitePage() {
   const [isMemberInvite, setIsMemberInvite] = useState(false);
   // True when they already opened their invite (signed in) but haven't finished setting up
   const [resuming, setResuming] = useState(false);
+  // Invited straight into an SBU (e.g. from the SBU page): don't ask them to pick one
+  const [alreadyPlaced, setAlreadyPlaced] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setIsMemberInvite(params.get("member") === "1");
+    setAlreadyPlaced(params.get("placed") === "1");
     (async () => {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       if (user.app_metadata?.setup_pending === true) {
         setResuming(true);
-        const { data: profile } = await supabase.from("users").select("role").eq("id", user.id).maybeSingle();
-        if (profile) setIsMemberInvite(profile.role === "member");
+        const { data: profile } = await supabase.from("users").select("*").eq("id", user.id).maybeSingle();
+        if (profile) {
+          setIsMemberInvite(profile.role === "member");
+          if (profile.brand_id) setAlreadyPlaced(true);
+        }
       } else if (!params.get("token_hash")) {
         // Already set up and no invite in the link: nothing to do here
         router.replace("/dashboard");
@@ -60,7 +66,8 @@ export default function AcceptInvitePage() {
     e.preventDefault();
     setTriedSubmit(true);
     if (!photo) { setError("Please add a profile photo."); return; }
-    if (isMemberInvite && sbus.length > 0 && !sbuId) { setError("Please choose your SBU."); return; }
+    const askSbu = isMemberInvite && !alreadyPlaced && sbus.length > 0;
+    if (askSbu && !sbuId) { setError("Please choose your SBU."); return; }
     if (isMemberInvite && !gender) { setError("Please choose your gender."); return; }
     if (!isPasswordAcceptable(password)) { setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
     if (password !== confirm) { setError("Passwords do not match."); return; }
@@ -98,7 +105,7 @@ export default function AcceptInvitePage() {
     await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", me.id);
     try { await uploadAvatarForCurrentUser(photo); } catch { /* they can add it later in Settings */ }
     if (isMemberInvite && gender) await saveMyGender(gender).catch(() => {});
-    if (isMemberInvite && sbuId) await saveMySbu(sbuId).catch(() => {});
+    if (askSbu && sbuId) await saveMySbu(sbuId).catch(() => {});
 
     // Save the password and finish setup on our server (Supabase's browser call for
     // this can time out after saving, which showed people a "{}" error)
@@ -159,7 +166,7 @@ export default function AcceptInvitePage() {
             <Input id="job-title" placeholder="e.g. Graphic Designer" value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)} required autoComplete="organization-title" />
           </div>
-          {isMemberInvite && sbus.length > 0 && (
+          {isMemberInvite && !alreadyPlaced && sbus.length > 0 && (
             <div className="space-y-2">
               <Label htmlFor="sbu">SBU you&apos;re joining</Label>
               <SbuSelect id="sbu" value={sbuId} onChange={setSbuId} sbus={sbus} invalid={triedSubmit} />

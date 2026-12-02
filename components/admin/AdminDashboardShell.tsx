@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { withoutScheduled } from "@/lib/task-scheduling";
 import type { Task, User } from "@/types";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 const STATUS_COLORS: Record<string, string> = {
   completed: "#22C55E",
@@ -60,17 +61,20 @@ export default function AdminDashboardShell({ userName, viewerRole }: { userName
   useEffect(() => {
     async function fetchAll() {
       const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      // Admins: only the SBU(s) they manage (tasks and activity are limited by the database too)
+      const scope = user ? await loadScope(supabase, user.id) : null;
       const [
         { count: mc },
-        { count: pc },
+        { data: projectRows },
         { data: taskData },
         { data: memberData },
         { data: activityData },
       ] = await Promise.all([
         isSuperAdmin
           ? supabase.from("users").select("*", { count: "exact", head: true })
-          : supabase.from("users").select("*", { count: "exact", head: true }).eq("role", "member"),
-        supabase.from("projects").select("*", { count: "exact", head: true }).eq("status", "active"),
+          : Promise.resolve({ count: 0 }),
+        supabase.from("projects").select("id, brand_id").eq("status", "active"),
         supabase.from("tasks")
           .select("*, project:projects(name)")
           .is("deleted_at", null)
@@ -81,10 +85,11 @@ export default function AdminDashboardShell({ userName, viewerRole }: { userName
           .order("created_at", { ascending: false })
           .limit(8),
       ]);
-      setMemberCount(mc ?? 0);
-      setProjectCount(pc ?? 0);
+      const myMembers = ((memberData ?? []) as User[]).filter(m => !scope || canSeePerson(scope, m.id));
+      setMemberCount(isSuperAdmin ? (mc ?? 0) : myMembers.length);
+      setProjectCount((projectRows ?? []).filter(p => isSuperAdmin || (!!scope && !!p.brand_id && scope.sbuIds.includes(p.brand_id))).length);
       setTasks(withoutScheduled(taskData ?? []));
-      setMembers((memberData ?? []) as User[]);
+      setMembers(myMembers);
       setActivity(activityData ?? []);
       setLoading(false);
     }

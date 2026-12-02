@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { SectionTitle } from "./SettingRow";
 import type { Task, User } from "@/types";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 type Period = "week" | "month";
 
@@ -87,13 +88,14 @@ export default function UsageSection({ user }: { user: User }) {
       setLearning((learningRows ?? []) as LearningItem[]);
 
       if (isAdmin) {
-        const [{ data: memberRows }, statusRes] = await Promise.all([
+        const [{ data: memberRows }, statusRes, scope] = await Promise.all([
           supabase.from("users").select("*").eq("role", "member").order("name"),
           fetch("/api/users/status"),
+          loadScope(supabase, user.id),
         ]);
         const statuses = statusRes.ok ? (await statusRes.json()).users ?? {} : {};
-        // Leave deactivated people out of team numbers
-        setMembers(((memberRows ?? []) as User[]).filter(m => !statuses[m.id]?.deactivated));
+        // Admins: only their SBUs' people. Leave deactivated people out of team numbers.
+        setMembers(((memberRows ?? []) as User[]).filter(m => canSeePerson(scope, m.id) && !statuses[m.id]?.deactivated));
         setLastActive(Object.fromEntries(Object.entries(statuses).map(([id, s]) => [id, (s as { last_active: string | null }).last_active])));
       }
     }

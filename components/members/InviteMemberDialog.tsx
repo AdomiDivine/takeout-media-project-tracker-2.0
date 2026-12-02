@@ -10,12 +10,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 interface InviteMemberDialogProps {
   open: boolean;
   canInviteAdmins: boolean;
+  /** SBUs they can be invited into (admins: the ones they manage; super admins: all) */
+  sbuOptions?: { id: string; name: string }[];
+  /** Pre-selected SBU (e.g. when inviting from an SBU's page) */
+  defaultSbuId?: string;
+  /** Don't let the SBU be changed (inviting from an SBU's page) */
+  lockSbu?: boolean;
+  /** Super admins may leave the SBU empty: the person picks it when they join */
+  sbuOptional?: boolean;
   onClose: () => void;
   // Called after a successful invite; the dialog has already cleared itself
   onInvited: (email: string) => void;
 }
 
-export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onInvited }: InviteMemberDialogProps) {
+export default function InviteMemberDialog({
+  open, canInviteAdmins, sbuOptions = [], defaultSbuId = "", lockSbu = false, sbuOptional = false, onClose, onInvited,
+}: InviteMemberDialogProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"member" | "admin">("member");
@@ -23,13 +33,21 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
   const [error, setError] = useState("");
   // Second step: show the email back so a typo is caught before anything is sent
   const [confirming, setConfirming] = useState(false);
+  // Only one choice? Use it.
+  const initialSbu = defaultSbuId || (sbuOptions.length === 1 ? sbuOptions[0].id : "");
+  // null until they choose (then "" means "let them pick when they join")
+  const [pickedSbu, setSbuId] = useState<string | null>(null);
+  const sbuId = pickedSbu ?? initialSbu;
+  const sbuName = sbuOptions.find(s => s.id === sbuId)?.name;
+  const showSbu = role === "member" && sbuOptions.length > 0;
 
   function reset() {
-    setName(""); setEmail(""); setRole("member"); setError(""); setConfirming(false);
+    setName(""); setEmail(""); setRole("member"); setError(""); setConfirming(false); setSbuId(null);
   }
 
   function handleReview(e: React.FormEvent) {
     e.preventDefault();
+    if (showSbu && !sbuId && !sbuOptional) { setError("Choose which SBU they're joining."); return; }
     setError("");
     setConfirming(true);
   }
@@ -39,7 +57,7 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
     const res = await fetch("/api/users/invite", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, role }),
+      body: JSON.stringify({ name, email, role, sbuId: role === "member" && sbuId ? sbuId : undefined }),
     });
     setSending(false);
     if (!res.ok) {
@@ -67,7 +85,10 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
         {confirming ? (
           <div className="space-y-4">
             <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 space-y-1">
-              <p className="text-xs text-muted-foreground">Sending an invite to {name.trim()}{canInviteAdmins ? ` as ${role === "admin" ? "an admin" : "a member"}` : ""} at</p>
+              <p className="text-xs text-muted-foreground">
+                Sending an invite to {name.trim()}{canInviteAdmins ? ` as ${role === "admin" ? "an admin" : "a member"}` : ""}
+                {showSbu && sbuName ? ` in ${sbuName}` : ""} at
+              </p>
               <p className="text-lg font-semibold break-all">{email.trim()}</p>
             </div>
 
@@ -94,6 +115,24 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
               <Label htmlFor="invite-email">Email</Label>
               <Input id="invite-email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@takeoutmedia.com" required />
             </div>
+            {showSbu && (
+              <div className="space-y-2">
+                <Label>SBU</Label>
+                {lockSbu || sbuOptions.length === 1 ? (
+                  <p className="text-sm rounded-md border border-input bg-muted/40 px-3 py-2">{sbuName ?? "—"}</p>
+                ) : (
+                  <Select value={sbuId || "none"} onValueChange={(v) => setSbuId(!v || v === "none" ? "" : v)}>
+                    <SelectTrigger>
+                      <SelectValue>{sbuName ?? (sbuOptional ? "Let them pick when they join" : "Choose an SBU")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sbuOptional && <SelectItem value="none" label="Let them pick when they join">Let them pick when they join</SelectItem>}
+                      {sbuOptions.map(s => <SelectItem key={s.id} value={s.id} label={s.name}>{s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            )}
             {canInviteAdmins && (
               <div className="space-y-2">
                 <Label>Role</Label>
@@ -106,6 +145,8 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
                 </Select>
               </div>
             )}
+
+            {error && <p className="text-sm text-status-overdue">{error}</p>}
 
             <div className="flex gap-2 pt-1">
               <Button type="button" variant="outline" className="flex-1"

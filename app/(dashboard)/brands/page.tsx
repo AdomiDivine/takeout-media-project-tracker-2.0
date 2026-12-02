@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import NewBrandModal from "@/components/brands/NewBrandModal";
 import type { Brand } from "@/types";
+import { loadScope, type Scope } from "@/lib/scope";
 
 export default function BrandsPage() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function BrandsPage() {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [userRole, setUserRole] = useState("");
+  const [scope, setScope] = useState<Scope | null>(null);
 
   async function fetchBrands() {
     const supabase = createClient();
@@ -27,12 +29,14 @@ export default function BrandsPage() {
 
     if (brandsData) setBrands(brandsData as Brand[]);
     if (profile) setUserRole(profile.role);
+    setScope(await loadScope(supabase, user.id));
     setLoading(false);
   }
 
   useEffect(() => { fetchBrands(); }, []);
 
-  const canCreate = ["super_admin", "admin"].includes(userRole);
+  // Only super admins (directors) add SBUs
+  const canCreate = userRole === "super_admin";
 
   return (
     <div className="space-y-5">
@@ -80,7 +84,14 @@ export default function BrandsPage() {
               )}
 
               <div className="p-4 space-y-1">
-                <p className="font-semibold text-sm leading-tight">{brand.name}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-sm leading-tight">{brand.name}</p>
+                  {scope && !scope.isSuperAdmin && scope.sbuIds.includes(brand.id) ? (
+                    <span className="text-[10px] font-medium rounded-full px-2 py-0.5 bg-brand/10 text-brand flex-shrink-0">You manage</span>
+                  ) : scope?.ownSbuId === brand.id ? (
+                    <span className="text-[10px] font-medium rounded-full px-2 py-0.5 bg-muted text-muted-foreground flex-shrink-0">Your SBU</span>
+                  ) : null}
+                </div>
                 {brand.description && (
                   <p className="text-xs text-muted-foreground line-clamp-2">{brand.description}</p>
                 )}

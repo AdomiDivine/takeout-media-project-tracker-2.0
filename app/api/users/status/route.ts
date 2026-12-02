@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 // pending_invite: invited but never finished setting up (an admin can resend the invite)
 export type UserStatus = { deactivated: boolean; last_active: string | null; pending_invite: boolean };
@@ -18,10 +19,8 @@ export async function GET() {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { data: profile } = await supabase.from("users").select("role").eq("id", user.id).single();
-    if (!["super_admin", "admin"].includes(profile?.role ?? "")) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const scope = await loadScope(supabase, user.id);
+    if (!scope.isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const now = Date.now();
     const users: Record<string, UserStatus> = {};
@@ -33,6 +32,7 @@ export async function GET() {
       const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw error;
       for (const u of data.users) {
+        if (!canSeePerson(scope, u.id)) continue; // admins: only their SBUs
         users[u.id] = {
           deactivated: !!u.banned_until && new Date(u.banned_until).getTime() > now,
           last_active: u.last_sign_in_at ?? null,

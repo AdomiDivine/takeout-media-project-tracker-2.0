@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Building2, FolderOpen, Plus, Pencil, Trash2, Users, CheckSquare } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import {
+  ArrowLeft, Building2, FolderOpen, Plus, Pencil, Trash2, Users, CheckSquare, ChevronDown, UserPlus, Lock,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { format } from "date-fns";
 import NewProjectModal from "@/components/projects/NewProjectModal";
 import EditBrandModal from "@/components/brands/EditBrandModal";
-import { withoutOthersScheduled } from "@/lib/task-scheduling";
+import InviteMemberDialog from "@/components/members/InviteMemberDialog";
+import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
 import { cn } from "@/lib/utils";
 import type { Brand, Project, Task, User } from "@/types";
 
@@ -22,54 +24,84 @@ const STATUS_STYLE: Record<string, string> = {
   overdue: "text-status-overdue",
 };
 
+// A task as /api/tasks/mine returns it (with its people and project)
+type SbuTask = Omit<Task, "members" | "project"> & {
+  members?: { user: User | null }[];
+  creator?: { id: string; name: string } | null;
+  project?: Project | null;
+};
+
+type Counts = { total: number; pending: number; in_progress: number; overdue: number; completed: number };
+
+function countTasks(tasks: SbuTask[]): Counts {
+  const counted = tasks.filter(t => t.status !== "scheduled"); // not started yet
+  return {
+    total: counted.length,
+    pending: counted.filter(t => t.status === "pending").length,
+    in_progress: counted.filter(t => t.status === "in_progress").length,
+    overdue: counted.filter(t => t.status === "overdue").length,
+    completed: counted.filter(t => t.status === "completed").length,
+  };
+}
+
 export default function BrandPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [brand, setBrand] = useState<Brand | null>(null);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
-  // People in this SBU, and their tasks that aren't under a project
   const [people, setPeople] = useState<User[]>([]);
-  const [looseTasks, setLooseTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<SbuTask[]>([]);
   const [loading, setLoading] = useState(true);
-  const [userRole, setUserRole] = useState("");
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [editBrandOpen, setEditBrandOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteSentTo, setInviteSentTo] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  async function fetchData() {
+  const fetchData = useCallback(async () => {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
 
-    const [{ data: brandData }, { data: projectsData }, { data: profile }] = await Promise.all([
+    const [{ data: brandData }, { data: projectsData }, myScope] = await Promise.all([
       supabase.from("brands").select("*, brand_manager:users!brand_manager_id(id,name,email,role,avatar_url,created_at)").eq("id", id).single(),
       supabase.from("projects").select("*, team_lead:users!team_lead_id(name)").eq("brand_id", id).eq("status", "active").order("name"),
-      user ? supabase.from("users").select("role").eq("id", user.id).single() : Promise.resolve({ data: null }),
+      loadScope(supabase, user.id),
     ]);
+    setBrand((brandData as Brand) ?? null);
+    setScope(myScope);
+    setProjects((projectsData ?? []) as Project[]);
 
-    if (brandData) setBrand(brandData as Brand);
-    if (projectsData) setProjects(projectsData as Project[]);
-    if (profile) setUserRole(profile.role);
-
-    // (errors quietly until migration 033 adds users.brand_id)
-    const { data: peopleData } = await supabase.from("users").select("*").eq("brand_id", id).order("name");
-    const members = (peopleData ?? []) as User[];
-    setPeople(members);
-    if (members.length > 0) {
-      const { data: taskData } = await supabase.from("tasks").select("*")
-        .is("project_id", null).is("deleted_at", null)
-        .in("created_by", members.map(m => m.id))
-        .order("deadline");
-      setLooseTasks(user ? withoutOthersScheduled((taskData ?? []) as Task[], user.id) : []);
-    } else {
-      setLooseTasks([]);
+    // Only super admins and this SBU's manager see who is in it and their work
+    if (canManageSbu(myScope, id)) {
+      const [{ data: peopleData }, tasksRes] = await Promise.all([
+        supabase.from("users").select("*").eq("brand_id", id).order("name"),
+        fetch("/api/tasks/mine"),
+      ]);
+      const sbuPeople = (peopleData ?? []) as User[];
+      const peopleIds = new Set(sbuPeople.map(p => p.id));
+      const all: SbuTask[] = tasksRes.ok ? await tasksRes.json() : [];
+      // This SBU's work: made by its people, under its projects, or with its people on it
+      setPeople(sbuPeople);
+      setTasks(all.filter(t =>
+        peopleIds.has(t.created_by)
+        || t.project?.brand_id === id
+        || (t.members ?? []).some(m => m.user && peopleIds.has(m.user.id))
+      ));
     }
     setLoading(false);
-  }
+  }, [id]);
 
-  useEffect(() => { fetchData(); }, [id]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
-  const canManage = ["super_admin", "admin"].includes(userRole);
+  // Clear the "invite sent" note after a few seconds
+  useEffect(() => {
+    if (!inviteSentTo) return;
+    const t = setTimeout(() => setInviteSentTo(""), 6000);
+    return () => clearTimeout(t);
+  }, [inviteSentTo]);
 
   async function handleDeleteBrand() {
     setDeleting(true);
@@ -83,14 +115,14 @@ export default function BrandPage() {
       <div className="space-y-5">
         <div className="h-8 w-48 bg-muted rounded animate-pulse" />
         <div className="h-40 bg-muted rounded-xl animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map(i => <div key={i} className="bg-muted rounded-xl h-36 animate-pulse" />)}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {[1, 2, 3, 4, 5].map(i => <div key={i} className="bg-muted rounded-xl h-20 animate-pulse" />)}
         </div>
       </div>
     );
   }
 
-  if (!brand) {
+  if (!brand || !scope) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground">
         <Building2 size={40} className="opacity-30" />
@@ -102,6 +134,13 @@ export default function BrandPage() {
     );
   }
 
+  const canManage = canManageSbu(scope, id);          // super admins + this SBU's manager
+  const isMine = scope.ownSbuId === id;               // the SBU they belong to
+  const canSeeInside = canManage || isMine;
+  const stats = countTasks(tasks);
+  const looseTasks = tasks.filter(t => !t.project_id && people.some(p => p.id === t.created_by));
+  const nameOf = (t: SbuTask) => t.creator?.name ?? people.find(p => p.id === t.created_by)?.name ?? "";
+
   return (
     <div className="space-y-6">
       <button
@@ -111,7 +150,7 @@ export default function BrandPage() {
         <ArrowLeft size={15} /> Back to SBUs
       </button>
 
-      {/* Brand header */}
+      {/* Header */}
       <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
         <div className="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 border border-border bg-brand/10">
           {brand.avatar_url ? (
@@ -123,7 +162,7 @@ export default function BrandPage() {
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex items-start justify-between gap-4">
+        <div className="flex-1 min-w-0 flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-0.5 min-w-0">
             <h2 className="text-xl font-bold leading-tight">{brand.name}</h2>
             {brand.description && (
@@ -136,11 +175,14 @@ export default function BrandPage() {
           </div>
 
           {canManage && (
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+              <Button size="sm" className="gap-1.5 text-xs h-7 bg-brand hover:bg-brand/90 text-white" onClick={() => setInviteOpen(true)}>
+                <UserPlus size={12} /> Invite member
+              </Button>
               <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7" onClick={() => setEditBrandOpen(true)}>
                 <Pencil size={12} /> Edit
               </Button>
-              {!deleteConfirm ? (
+              {scope.isSuperAdmin && (!deleteConfirm ? (
                 <Button size="sm" variant="outline" className="gap-1.5 text-xs h-7 text-status-overdue border-status-overdue/30 hover:bg-status-overdue/10" onClick={() => setDeleteConfirm(true)}>
                   <Trash2 size={12} /> Delete
                 </Button>
@@ -152,117 +194,148 @@ export default function BrandPage() {
                   </Button>
                   <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDeleteConfirm(false)}>Cancel</Button>
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Projects under this brand */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-sm">Projects <span className="text-muted-foreground font-normal">({projects.length})</span></h3>
-          {canManage && (
-            <Button size="sm" className="bg-brand hover:bg-brand/90 text-white gap-1.5" onClick={() => setNewProjectOpen(true)}>
-              <Plus size={14} /> New Project
-            </Button>
-          )}
-        </div>
-
-        {projects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
-            <FolderOpen size={32} className="opacity-30" />
-            <p className="text-sm">No projects under this SBU yet.</p>
-            {canManage && (
-              <Button size="sm" variant="outline" onClick={() => setNewProjectOpen(true)}>Add a project</Button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map(project => (
-              <a
-                key={project.id}
-                href={`/projects/${project.id}`}
-                className="bg-card border border-border rounded-xl overflow-hidden hover:border-brand/40 transition-colors block group"
-              >
-                {project.avatar_url ? (
-                  <div className="h-28 overflow-hidden">
-                    <img src={project.avatar_url} alt={project.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                  </div>
-                ) : (
-                  <div className="h-28 bg-brand/10 flex items-center justify-center">
-                    <FolderOpen size={32} className="text-brand/40" />
-                  </div>
-                )}
-                <div className="p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-sm leading-tight">{project.name}</p>
-                    <Badge variant="outline" className="text-[10px] text-status-completed border-status-completed/30 bg-status-completed/10 flex-shrink-0">
-                      Active
-                    </Badge>
-                  </div>
-                  {project.description && (
-                    <p className="text-xs text-muted-foreground line-clamp-2">{project.description}</p>
-                  )}
-                  {(project as any).team_lead?.name && (
-                    <p className="text-xs text-muted-foreground">Lead: {(project as any).team_lead.name}</p>
-                  )}
-                </div>
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* People in this SBU */}
-      <div className="space-y-3">
-        <h3 className="font-semibold text-sm">People <span className="text-muted-foreground font-normal">({people.length})</span></h3>
-        {people.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
-            <Users size={28} className="opacity-30" />
-            <p className="text-sm">Nobody has picked this SBU yet.</p>
-          </div>
-        ) : (
-          <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
-            {people.map(p => (
-              <Link key={p.id} href={`/members/${p.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors">
-                <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                  {p.avatar_url
-                    ? <img src={p.avatar_url} alt={p.name} className="w-full h-full object-cover" />
-                    : <span className="text-[11px] font-bold text-brand">{p.name[0]}</span>}
-                </div>
-                <p className="text-sm font-medium truncate flex-1">{p.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{p.job_title || ""}</p>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Tasks with no project (People Ops, Finance...) */}
-      {(brand.projects_optional || looseTasks.length > 0) && (
-        <div className="space-y-3">
-          <h3 className="font-semibold text-sm">Tasks without a project <span className="text-muted-foreground font-normal">({looseTasks.length})</span></h3>
-          {looseTasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
-              <CheckSquare size={28} className="opacity-30" />
-              <p className="text-sm">No tasks without a project yet.</p>
-            </div>
-          ) : (
-            <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
-              {looseTasks.map(task => (
-                <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <p className="text-sm font-medium truncate flex-1">{task.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{people.find(p => p.id === task.created_by)?.name ?? ""}</p>
-                  <p className="text-xs text-muted-foreground whitespace-nowrap">Due {format(new Date(task.deadline + "T00:00:00"), "MMM d")}</p>
-                  <p className={cn("text-xs font-medium capitalize whitespace-nowrap w-20 text-right", STATUS_STYLE[task.status] ?? "text-muted-foreground")}>
-                    {task.status.replace("_", " ")}
-                  </p>
-                </div>
               ))}
             </div>
           )}
         </div>
+      </div>
+
+      {inviteSentTo && (
+        <div role="status" className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-sm text-green-400">
+          Invite sent to {inviteSentTo}. They&apos;ll join {brand.name} when they accept it.
+        </div>
+      )}
+
+      {!canSeeInside && (
+        <div className="flex flex-col items-center justify-center py-14 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
+          <Lock size={28} className="opacity-30" />
+          <p className="text-sm">You&apos;re not in this SBU, so its work isn&apos;t shown to you.</p>
+        </div>
+      )}
+
+      {/* Overview: the SBU's tasks at a glance */}
+      {canManage && (
+        <div className="space-y-3">
+          <h3 className="font-semibold text-sm">Overview</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <StatTile label="People" value={people.length} />
+            <StatTile label="Total tasks" value={stats.total} />
+            <StatTile label="Pending" value={stats.pending} />
+            <StatTile label="In progress" value={stats.in_progress} className="text-status-in-progress" />
+            <StatTile label="Overdue" value={stats.overdue} className="text-status-overdue" />
+            <StatTile label="Completed" value={stats.completed} className="text-status-completed"
+              hint={stats.total > 0 ? `${Math.round((stats.completed / stats.total) * 100)}% done` : undefined} />
+          </div>
+        </div>
+      )}
+
+      {/* Projects: click one to see its tasks */}
+      {canSeeInside && (
+        <Section
+          title="Projects"
+          count={projects.length}
+          action={canManage && (
+            <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => setNewProjectOpen(true)}>
+              <Plus size={12} /> New project
+            </Button>
+          )}
+        >
+          {projects.length === 0 ? (
+            <Empty icon={<FolderOpen size={28} className="opacity-30" />} text="No projects under this SBU yet." />
+          ) : (
+            <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
+              {projects.map(project => {
+                const pTasks = tasks.filter(t => t.project_id === project.id);
+                const c = countTasks(pTasks);
+                return (
+                  <Expandable
+                    key={project.id}
+                    head={
+                      <>
+                        <div className="w-7 h-7 rounded-md bg-brand/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                          {project.avatar_url
+                            ? <img src={project.avatar_url} alt="" className="w-full h-full object-cover" />
+                            : <FolderOpen size={14} className="text-brand/60" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium truncate">{project.name}</p>
+                          {(project as any).team_lead?.name && (
+                            <p className="text-[11px] text-muted-foreground truncate">Lead: {(project as any).team_lead.name}</p>
+                          )}
+                        </div>
+                        {canManage && <MiniCounts c={c} />}
+                      </>
+                    }
+                  >
+                    {canManage ? (
+                      <TaskList tasks={pTasks} nameOf={nameOf} empty="No tasks in this project yet." />
+                    ) : (
+                      <p className="text-xs text-muted-foreground px-1">Open the project to see your tasks in it.</p>
+                    )}
+                    <Link href={`/projects/${project.id}`} className="inline-block text-xs text-brand hover:underline mt-2 px-1">
+                      Open project →
+                    </Link>
+                  </Expandable>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+      )}
+
+      {/* People: click someone to see their tasks */}
+      {canManage && (
+        <Section title="People" count={people.length}>
+          {people.length === 0 ? (
+            <Empty icon={<Users size={28} className="opacity-30" />} text="Nobody is in this SBU yet. Use Invite member to add people." />
+          ) : (
+            <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
+              {people.map(p => {
+                const pTasks = tasks.filter(t =>
+                  t.created_by === p.id || (t.members ?? []).some(m => m.user?.id === p.id));
+                return (
+                  <Expandable
+                    key={p.id}
+                    head={
+                      <>
+                        <div className="w-7 h-7 rounded-full bg-brand/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                          {p.avatar_url
+                            ? <img src={p.avatar_url} alt={p.name} className="w-full h-full object-cover" />
+                            : <span className="text-[11px] font-bold text-brand">{p.name[0]}</span>}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium truncate">{p.name}</p>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {p.role === "admin" ? "Admin" : p.role === "super_admin" ? "Super Admin" : (p.job_title || "Member")}
+                          </p>
+                        </div>
+                        <MiniCounts c={countTasks(pTasks)} />
+                      </>
+                    }
+                  >
+                    <TaskList tasks={pTasks} nameOf={nameOf} showProject empty="No tasks yet." />
+                    <Link href={`/members/${p.id}`} className="inline-block text-xs text-brand hover:underline mt-2 px-1">
+                      View profile and learning →
+                    </Link>
+                  </Expandable>
+                );
+              })}
+            </div>
+          )}
+        </Section>
+      )}
+
+      {/* Tasks with no project (People Ops, Finance...) */}
+      {canManage && (brand.projects_optional || looseTasks.length > 0) && (
+        <Section title="Tasks without a project" count={looseTasks.length}>
+          {looseTasks.length === 0 ? (
+            <Empty icon={<CheckSquare size={28} className="opacity-30" />} text="No tasks without a project yet." />
+          ) : (
+            <div className="bg-card border border-border rounded-xl p-3">
+              <TaskList tasks={looseTasks} nameOf={nameOf} empty="" />
+            </div>
+          )}
+        </Section>
       )}
 
       <NewProjectModal
@@ -275,9 +348,113 @@ export default function BrandPage() {
       <EditBrandModal
         open={editBrandOpen}
         brand={brand}
+        canChangeManager={scope.isSuperAdmin}
         onClose={() => setEditBrandOpen(false)}
         onUpdated={(updated) => { setBrand(updated); setEditBrandOpen(false); }}
       />
+
+      {canManage && (
+        <InviteMemberDialog
+          open={inviteOpen}
+          canInviteAdmins={scope.isSuperAdmin}
+          sbuOptions={[{ id: brand.id, name: brand.name }]}
+          defaultSbuId={brand.id}
+          lockSbu
+          onClose={() => setInviteOpen(false)}
+          onInvited={(email) => { setInviteOpen(false); setInviteSentTo(email); fetchData(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function StatTile({ label, value, className, hint }: { label: string; value: number; className?: string; hint?: string }) {
+  return (
+    <div className="bg-card border border-border rounded-xl p-4">
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
+      <p className={cn("text-2xl font-bold mt-1 tabular-nums", className)}>{value}</p>
+      {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
+    </div>
+  );
+}
+
+// A section whose list can be folded away
+function Section({ title, count, action, children }: {
+  title: string; count: number; action?: React.ReactNode; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          className="flex items-center gap-1.5 font-semibold text-sm hover:text-brand transition-colors">
+          <ChevronDown size={15} className={cn("transition-transform", !open && "-rotate-90")} />
+          {title} <span className="text-muted-foreground font-normal">({count})</span>
+        </button>
+        {action}
+      </div>
+      {open && children}
+    </div>
+  );
+}
+
+// A row that opens to show what's under it
+function Expandable({ head, children }: { head: React.ReactNode; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/20 transition-colors">
+        <ChevronDown size={14} className={cn("text-muted-foreground flex-shrink-0 transition-transform", !open && "-rotate-90")} />
+        {head}
+      </button>
+      {open && <div className="px-4 pb-3 pl-11">{children}</div>}
+    </div>
+  );
+}
+
+function MiniCounts({ c }: { c: Counts }) {
+  return (
+    <div className="hidden sm:flex items-center gap-3 text-[11px] tabular-nums flex-shrink-0">
+      <span className="text-muted-foreground">{c.total} tasks</span>
+      <span className="text-status-in-progress">{c.in_progress} active</span>
+      <span className="text-status-overdue">{c.overdue} overdue</span>
+      <span className="text-status-completed">{c.completed} done</span>
+    </div>
+  );
+}
+
+function TaskList({ tasks, nameOf, showProject = false, empty }: {
+  tasks: SbuTask[]; nameOf: (t: SbuTask) => string; showProject?: boolean; empty: string;
+}) {
+  if (tasks.length === 0) return empty ? <p className="text-xs text-muted-foreground px-1">{empty}</p> : null;
+  const sorted = [...tasks].sort((a, b) => a.deadline.localeCompare(b.deadline));
+  return (
+    <div className="rounded-lg border border-border/60 divide-y divide-border/40">
+      {sorted.map(task => (
+        <div key={task.id} className="flex items-center gap-3 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm truncate">{task.name}</p>
+            <p className="text-[11px] text-muted-foreground truncate">
+              {nameOf(task)}
+              {showProject && ` · ${task.project?.name ?? "No project"}`}
+            </p>
+          </div>
+          <p className="text-[11px] text-muted-foreground whitespace-nowrap">Due {format(new Date(task.deadline + "T00:00:00"), "MMM d")}</p>
+          <p className={cn("text-[11px] font-medium capitalize whitespace-nowrap w-20 text-right", STATUS_STYLE[task.status] ?? "text-muted-foreground")}>
+            {task.status.replace("_", " ")}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2 bg-card border border-border rounded-xl">
+      {icon}
+      <p className="text-sm text-center px-4">{text}</p>
     </div>
   );
 }

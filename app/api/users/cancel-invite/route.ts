@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 // POST { userId } — cancel an invite that hasn't been accepted (e.g. a mistyped email).
 // Removes the account completely, so the email can be invited again.
@@ -26,7 +27,8 @@ export async function POST(req: NextRequest) {
       supabase.from("users").select("id, name, email, role").eq("id", userId).single(),
     ]);
     if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    const allowed = caller?.role === "super_admin" || (caller?.role === "admin" && target.role === "member");
+    const allowed = caller?.role === "super_admin"
+      || (caller?.role === "admin" && target.role === "member" && canSeePerson(await loadScope(supabase, user.id), target.id));
     if (!allowed) return NextResponse.json({ error: "You can't cancel this invite" }, { status: 403 });
 
     // Only for people who never finished joining: never removes a real, working account

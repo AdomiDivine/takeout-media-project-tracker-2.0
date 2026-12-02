@@ -13,6 +13,7 @@ import { logActivity } from "@/lib/activity";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import type { Task, TaskPriority, TaskStatus, User } from "@/types";
+import { loadScope, canSeePerson, taskInScope, type Scope } from "@/lib/scope";
 
 interface Comment {
   id: string;
@@ -49,6 +50,7 @@ export default function EditTaskModal({ open, task, onClose, onUpdated }: EditTa
   const [error, setError] = useState("");
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [assignedMembers, setAssignedMembers] = useState<User[]>([]);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [addUserId, setAddUserId] = useState("");
@@ -77,15 +79,22 @@ export default function EditTaskModal({ open, task, onClose, onUpdated }: EditTa
   async function fetchAll(taskId: string) {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
+    let myScope: Scope | null = null;
     if (user) {
-      const { data: profile } = await supabase.from("users").select("*").eq("id", user.id).single();
+      const [{ data: profile }, s] = await Promise.all([
+        supabase.from("users").select("*").eq("id", user.id).single(),
+        loadScope(supabase, user.id),
+      ]);
       if (profile) setCurrentUser(profile as User);
+      myScope = s;
+      setScope(s);
     }
     const { data: users } = await supabase.from("users").select("*").order("name");
     const membersRes = await fetch(`/api/tasks/members?taskId=${taskId}`);
     const members: User[] = membersRes.ok ? await membersRes.json() : [];
     setAssignedMembers(members);
-    setAllUsers((users ?? []) as User[]);
+    // Admins can only add people from their own SBU(s); members and super admins anyone
+    setAllUsers(((users ?? []) as User[]).filter(u => myScope?.role !== "admin" || canSeePerson(myScope, u.id)));
     fetchComments(taskId);
   }
 
@@ -94,7 +103,9 @@ export default function EditTaskModal({ open, task, onClose, onUpdated }: EditTa
     if (res.ok) setComments(await res.json());
   }
 
-  const isAdmin = ["super_admin", "admin"].includes(currentUser?.role ?? "");
+  // Admins manage tasks in their SBUs (super admins: every task)
+  const isAdmin = !!scope && !!task && scope.isAdmin
+    && taskInScope(scope, { ...task, members: assignedMembers.map(u => ({ user: u })) });
   // Admins and the person who created the task can edit all of its details.
   const canEditDetails = isAdmin || (!!currentUser && task?.created_by === currentUser.id);
 
@@ -322,8 +333,8 @@ export default function EditTaskModal({ open, task, onClose, onUpdated }: EditTa
                 </div>
               )}
 
-              {/* Member assignment — admins only */}
-              {isAdmin && (
+              {/* Who is on it: the task's creator and admins */}
+              {canEditDetails && (
                 <div className="space-y-3 pt-2 border-t border-border">
                   <Label>Assigned members</Label>
                   {assignedMembers.length > 0 ? (

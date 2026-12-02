@@ -16,9 +16,11 @@ interface EditBrandModalProps {
   brand: Brand | null;
   onClose: () => void;
   onUpdated: (updated: Brand) => void;
+  /** Only super admins choose who manages an SBU */
+  canChangeManager?: boolean;
 }
 
-export default function EditBrandModal({ open, brand, onClose, onUpdated }: EditBrandModalProps) {
+export default function EditBrandModal({ open, brand, onClose, onUpdated, canChangeManager = true }: EditBrandModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [brandManagerId, setBrandManagerId] = useState("");
@@ -110,7 +112,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
             />
           </div>
 
-          <div className="space-y-2">
+          {canChangeManager && <div className="space-y-2">
             <Label htmlFor="edit-brand-manager">SBU Manager <span className="text-muted-foreground">(optional)</span></Label>
             <Select value={brandManagerId || "none"} onValueChange={(v) => setBrandManagerId(!v || v === "none" ? "" : v)}>
               <SelectTrigger id="edit-brand-manager" className="w-full">
@@ -125,7 +127,7 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated }: Edit
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </div>}
 
           {brand && "projects_optional" in brand && (
             <label className="flex items-start gap-2.5 text-sm cursor-pointer">

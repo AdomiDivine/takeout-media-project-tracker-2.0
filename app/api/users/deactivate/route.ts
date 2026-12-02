@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 // Deactivating a user blocks them from logging in (Supabase auth ban) but keeps
 // their account and everything they did: tasks, comments, learning records, etc.
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     const allowed =
       caller.role === "super_admin" ||
-      (caller.role === "admin" && target.role === "member");
+      (caller.role === "admin" && target.role === "member" && canSeePerson(await loadScope(supabase, caller.id), userId));
     if (!allowed) {
       return NextResponse.json({ error: "You don't have permission to change this user" }, { status: 403 });
     }

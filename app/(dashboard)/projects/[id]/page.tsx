@@ -11,6 +11,7 @@ import ProjectKanban from "@/components/projects/ProjectKanban";
 import EditProjectModal from "@/components/projects/EditProjectModal";
 import { format } from "date-fns";
 import type { Project } from "@/types";
+import { loadScope } from "@/lib/scope";
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
@@ -30,6 +31,7 @@ export default function ProjectPage() {
   const [userId, setUserId] = useState("");
   const [archiving, setArchiving] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [sbuIds, setSbuIds] = useState<string[]>([]);
   const { tasks } = useTasks(id);
 
   useEffect(() => {
@@ -42,13 +44,18 @@ export default function ProjectPage() {
       ]);
       if (data) setProject(data as Project);
       if (profile) setUserRole(profile.role);
-      if (user) setUserId(user.id);
+      if (user) {
+        setUserId(user.id);
+        setSbuIds((await loadScope(supabase, user.id)).sbuIds);
+      }
       setLoading(false);
     }
     fetchProject();
   }, [id]);
 
-  const isAdminRole = ["super_admin", "admin"].includes(userRole);
+  // Super admins manage every project; admins the ones in SBUs they manage
+  const isAdminRole = userRole === "super_admin"
+    || (userRole === "admin" && !!project?.brand_id && sbuIds.includes(project.brand_id));
   const isProjectLead = project?.team_lead_id === userId;
   const canManage = isAdminRole || isProjectLead;
 

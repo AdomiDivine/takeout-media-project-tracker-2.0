@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import MaterialModal from "@/components/learning/MaterialModal";
 import type { LearningMaterial } from "@/types";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 /* ── constants ───────────────────────────────────────── */
 
@@ -168,9 +169,12 @@ export default function LearningPage() {
 
     if (admin) {
       // Fetch all users for the person filter
-      const { data: usersData } = await supabase
-        .from("users").select("id, name").order("name");
-      if (usersData) setAllUsers(usersData);
+      const [{ data: usersData }, scope] = await Promise.all([
+        supabase.from("users").select("id, name").order("name"),
+        loadScope(supabase, user.id),
+      ]);
+      // Admins only see the people in the SBU(s) they manage (their learning is limited by the database too)
+      if (usersData) setAllUsers(usersData.filter(u => canSeePerson(scope, u.id)));
 
       // Fetch materials for selected user or all users
       const userId = targetUserId ?? selectedUserId;

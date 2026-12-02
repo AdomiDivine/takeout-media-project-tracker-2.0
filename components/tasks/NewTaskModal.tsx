@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import type { Project, TaskPriority, TaskStatus, User } from "@/types";
 import { initialStatusFor, SCHEDULED } from "@/lib/task-scheduling";
+import { loadScope, canSeePerson } from "@/lib/scope";
 
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 
@@ -53,7 +54,11 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
         defaultProjectId ? { data: null } : supabase.from("projects").select("*").eq("status", "active").order("name"),
         user ? supabase.from("users").select("*").eq("id", user.id).single() : Promise.resolve({ data: null }),
       ]);
-      if (users) setAllUsers(users as User[]);
+      // Admins can only add people from their own SBU(s); members and super admins anyone
+      if (users) {
+        const scope = profile?.role === "admin" && user ? await loadScope(supabase, user.id) : null;
+        setAllUsers((users as User[]).filter(u => !scope || canSeePerson(scope, u.id)));
+      }
       if (proj) setProjects(proj as Project[]);
       if (profile) {
         setUserRole(profile.role);
