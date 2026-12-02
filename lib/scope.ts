@@ -6,6 +6,7 @@
 // and with the server's service-role client.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchLedSbuIds } from "@/lib/sbu-leaders";
 
 export interface Scope {
   userId: string;
@@ -13,7 +14,7 @@ export interface Scope {
   isSuperAdmin: boolean;
   /** admin or super admin */
   isAdmin: boolean;
-  /** SBUs this person manages (super admins: every SBU) */
+  /** SBUs this person leads (super admins: every SBU) */
   sbuIds: string[];
   /** The SBU this person belongs to */
   ownSbuId: string | null;
@@ -32,8 +33,7 @@ export async function loadScope(supabase: SupabaseClient, userId: string): Promi
   }
 
   if (role === "admin") {
-    const { data: managed } = await supabase.from("brands").select("id").eq("brand_manager_id", userId);
-    const sbuIds = (managed ?? []).map(b => b.id as string);
+    const sbuIds = await fetchLedSbuIds(supabase, userId);
     const peopleIds = new Set<string>([userId]);
     if (sbuIds.length > 0) {
       const { data: people } = await supabase.from("users").select("*").in("brand_id", sbuIds);

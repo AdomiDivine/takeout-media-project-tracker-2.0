@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ImageUpload from "@/components/ui/image-upload";
 import { createClient } from "@/lib/supabase/client";
+import { LeaderPicker } from "@/components/brands/LeaderPicker";
+import { saveLeaders } from "@/lib/sbu-leaders";
 import { logActivity } from "@/lib/activity";
 import type { User } from "@/types";
 
@@ -21,7 +22,7 @@ interface NewBrandModalProps {
 export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [brandManagerId, setBrandManagerId] = useState("");
+  const [leaderIds, setLeaderIds] = useState<string[]>([]);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -39,7 +40,7 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
   }, [open]);
 
   function reset() {
-    setName(""); setDescription(""); setBrandManagerId(""); setAvatarUrl(""); setError("");
+    setName(""); setDescription(""); setLeaderIds([]); setAvatarUrl(""); setError("");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -50,16 +51,20 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const { error: insertError } = await supabase.from("brands").insert({
+    const { data: created, error: insertError } = await supabase.from("brands").insert({
       name,
       description: description || null,
       avatar_url: avatarUrl || null,
       created_by: user.id,
-      brand_manager_id: brandManagerId || null,
-    });
+      brand_manager_id: leaderIds[0] ?? null,
+    }).select("id").single();
 
+    if (insertError) { setLoading(false); setError(insertError.message); return; }
+    if (created && leaderIds.length > 0) {
+      const leaderError = await saveLeaders(supabase, created.id, leaderIds);
+      if (leaderError) { setLoading(false); setError("The SBU was created, but its leaders weren't saved: " + leaderError); return; }
+    }
     setLoading(false);
-    if (insertError) { setError(insertError.message); return; }
     logActivity({ action: `Created SBU "${name}"` });
     reset(); onCreated();
   }
@@ -105,20 +110,8 @@ export default function NewBrandModal({ open, onClose, onCreated }: NewBrandModa
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="brand-manager">SBU Manager <span className="text-muted-foreground">(optional)</span></Label>
-            <Select value={brandManagerId || "none"} onValueChange={(v) => setBrandManagerId(!v || v === "none" ? "" : v)}>
-              <SelectTrigger id="brand-manager" className="w-full">
-                <SelectValue placeholder="No manager">
-                  {brandManagerId ? users.find(u => u.id === brandManagerId)?.name : "No manager"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— No manager —</SelectItem>
-                {users.map(u => (
-                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="brand-leaders">SBU leaders <span className="text-muted-foreground">(optional)</span></Label>
+            <LeaderPicker id="brand-leaders" users={users} value={leaderIds} onChange={setLeaderIds} />
           </div>
 
           {error && <p className="text-sm text-status-overdue">{error}</p>}

@@ -13,6 +13,7 @@ import NewProjectModal from "@/components/projects/NewProjectModal";
 import EditBrandModal from "@/components/brands/EditBrandModal";
 import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
+import { fetchLeaders, type Leader } from "@/lib/sbu-leaders";
 import { cn } from "@/lib/utils";
 import type { Brand, Project, Task, User } from "@/types";
 
@@ -49,6 +50,7 @@ export default function BrandPage() {
   const router = useRouter();
   const [brand, setBrand] = useState<Brand | null>(null);
   const [scope, setScope] = useState<Scope | null>(null);
+  const [leaders, setLeaders] = useState<Leader[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [people, setPeople] = useState<User[]>([]);
   const [tasks, setTasks] = useState<SbuTask[]>([]);
@@ -65,12 +67,14 @@ export default function BrandPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    const [{ data: brandData }, { data: projectsData }, myScope] = await Promise.all([
-      supabase.from("brands").select("*, brand_manager:users!brand_manager_id(id,name,email,role,avatar_url,created_at)").eq("id", id).single(),
+    const [{ data: brandData }, { data: projectsData }, myScope, sbuLeaders] = await Promise.all([
+      supabase.from("brands").select("*").eq("id", id).single(),
       supabase.from("projects").select("*, team_lead:users!team_lead_id(name)").eq("brand_id", id).eq("status", "active").order("name"),
       loadScope(supabase, user.id),
+      fetchLeaders(supabase, id),
     ]);
     setBrand((brandData as Brand) ?? null);
+    setLeaders(sbuLeaders);
     setScope(myScope);
     setProjects((projectsData ?? []) as Project[]);
 
@@ -169,7 +173,7 @@ export default function BrandPage() {
               <p className="text-sm text-muted-foreground leading-relaxed">{brand.description}</p>
             )}
             <p className="text-xs text-muted-foreground pt-1">
-              {(brand as any).brand_manager?.name && `Manager: ${(brand as any).brand_manager.name} · `}
+              {leaders.length > 0 && `${leaders.length === 1 ? "Leader" : "Leaders"}: ${leaders.map(l => l.name).join(", ")} · `}
               Created {format(new Date(brand.created_at), "MMM d, yyyy")}
             </p>
           </div>
@@ -350,7 +354,7 @@ export default function BrandPage() {
         brand={brand}
         canChangeManager={scope.isSuperAdmin}
         onClose={() => setEditBrandOpen(false)}
-        onUpdated={(updated) => { setBrand(updated); setEditBrandOpen(false); }}
+        onUpdated={(updated) => { setBrand(updated); setEditBrandOpen(false); fetchData(); }}
       />
 
       {canManage && (

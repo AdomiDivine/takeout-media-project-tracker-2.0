@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import ImageUpload from "@/components/ui/image-upload";
 import { createClient } from "@/lib/supabase/client";
+import { LeaderPicker } from "@/components/brands/LeaderPicker";
+import { fetchLeaderIds, saveLeaders } from "@/lib/sbu-leaders";
 import type { Brand, User } from "@/types";
 
 interface EditBrandModalProps {
@@ -16,14 +17,14 @@ interface EditBrandModalProps {
   brand: Brand | null;
   onClose: () => void;
   onUpdated: (updated: Brand) => void;
-  /** Only super admins choose who manages an SBU */
+  /** Only super admins choose who leads an SBU */
   canChangeManager?: boolean;
 }
 
 export default function EditBrandModal({ open, brand, onClose, onUpdated, canChangeManager = true }: EditBrandModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [brandManagerId, setBrandManagerId] = useState("");
+  const [leaderIds, setLeaderIds] = useState<string[]>([]);
   // People Ops / Finance style SBUs: tasks don't have to be under a project
   const [projectsOptional, setProjectsOptional] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -35,15 +36,19 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
     if (!brand || !open) return;
     setName(brand.name);
     setDescription(brand.description ?? "");
-    setBrandManagerId(brand.brand_manager_id ?? "");
     setProjectsOptional(!!brand.projects_optional);
     setAvatarUrl(brand.avatar_url ?? "");
     setError("");
 
+    const sbuId = brand.id;
     async function fetchUsers() {
       const supabase = createClient();
-      const { data } = await supabase.from("users").select("*").order("name");
+      const [{ data }, leaders] = await Promise.all([
+        supabase.from("users").select("*").order("name"),
+        fetchLeaderIds(supabase, sbuId),
+      ]);
       if (data) setUsers(data as User[]);
+      setLeaderIds(leaders);
     }
     fetchUsers();
   }, [brand, open]);
@@ -60,7 +65,6 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
         name,
         description: description || null,
         avatar_url: avatarUrl || null,
-        brand_manager_id: brandManagerId || null,
         // Only send it once the database has the column (migration 033)
         ...("projects_optional" in brand ? { projects_optional: projectsOptional } : {}),
       })
@@ -68,8 +72,13 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
       .select("*, brand_manager:users!brand_manager_id(id,name,email,role,avatar_url,created_at)")
       .single();
 
+    if (updateError) { setLoading(false); setError(updateError.message); return; }
+
+    if (canChangeManager) {
+      const leaderError = await saveLeaders(supabase, brand.id, leaderIds);
+      if (leaderError) { setLoading(false); setError(leaderError); return; }
+    }
     setLoading(false);
-    if (updateError) { setError(updateError.message); return; }
     if (data) onUpdated(data as Brand);
   }
 
@@ -113,20 +122,8 @@ export default function EditBrandModal({ open, brand, onClose, onUpdated, canCha
           </div>
 
           {canChangeManager && <div className="space-y-2">
-            <Label htmlFor="edit-brand-manager">SBU Manager <span className="text-muted-foreground">(optional)</span></Label>
-            <Select value={brandManagerId || "none"} onValueChange={(v) => setBrandManagerId(!v || v === "none" ? "" : v)}>
-              <SelectTrigger id="edit-brand-manager" className="w-full">
-                <SelectValue placeholder="No manager">
-                  {brandManagerId ? users.find(u => u.id === brandManagerId)?.name : "No manager"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— No manager —</SelectItem>
-                {users.map(u => (
-                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="edit-brand-leaders">SBU leaders</Label>
+            <LeaderPicker id="edit-brand-leaders" users={users} value={leaderIds} onChange={setLeaderIds} />
           </div>}
 
           {brand && "projects_optional" in brand && (

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
+import { fetchLeaderIds } from "@/lib/sbu-leaders";
 
 export async function POST(req: NextRequest) {
   const userSupabase = await createUserClient();
@@ -35,15 +36,13 @@ export async function POST(req: NextRequest) {
     supabase.from("learning_materials").select("title").eq("id", materialId).single(),
   ]);
 
-  // Notify super admins and the admin(s) managing this person's SBU
-  const [{ data: supers }, { data: sbu }] = await Promise.all([
+  // Notify super admins and the leaders of this person's SBU
+  const [{ data: supers }, leaderIds] = await Promise.all([
     supabase.from("users").select("id").eq("role", "super_admin"),
-    profile?.brand_id
-      ? supabase.from("brands").select("brand_manager_id").eq("id", profile.brand_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+    profile?.brand_id ? fetchLeaderIds(supabase, profile.brand_id) : Promise.resolve([] as string[]),
   ]);
   const adminIds = new Set<string>((supers ?? []).map((a: { id: string }) => a.id));
-  if (sbu?.brand_manager_id) adminIds.add(sbu.brand_manager_id);
+  leaderIds.forEach(id => adminIds.add(id));
   adminIds.delete(user.id);
   const admins = [...adminIds].map(id => ({ id }));
 
