@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-field";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 const DEACTIVATED_MESSAGE = "This account has been deactivated. Contact an admin if you think this is a mistake.";
@@ -17,6 +18,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // After a wrong password, outline the box so they can check what they typed
+  const [wrongPassword, setWrongPassword] = useState(false);
 
   // Shown when a deactivated user was signed out by the proxy
   useEffect(() => {
@@ -34,7 +37,13 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      setError(/banned/i.test(error.message) ? DEACTIVATED_MESSAGE : error.message);
+      setError(
+        /banned/i.test(error.message) ? DEACTIVATED_MESSAGE
+        : /invalid login credentials/i.test(error.message)
+          ? "Wrong email or password. Tap the eye in the password box to see what you typed, or use \"Forgot password?\"."
+          : error.message
+      );
+      setWrongPassword(/invalid login credentials/i.test(error.message));
       setLoading(false);
       return;
     }
@@ -70,14 +79,15 @@ export default function LoginPage() {
                 Forgot password?
               </Link>
             </div>
-            <Input
+            <PasswordInput
               id="password"
-              type="password"
               placeholder="••••••••"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => { setPassword(e.target.value); setWrongPassword(false); }}
               required
               autoComplete="current-password"
+              invalid={wrongPassword}
+              className={wrongPassword ? "border-status-overdue" : undefined}
             />
           </div>
           {error && (

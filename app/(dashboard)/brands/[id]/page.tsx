@@ -15,7 +15,6 @@ import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
 import { fetchLeaders, type Leader } from "@/lib/sbu-leaders";
 import { cn } from "@/lib/utils";
-import ProgressRing from "@/components/dashboard/ProgressRing";
 import type { Brand, Project, Task, User } from "@/types";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -228,14 +227,20 @@ export default function BrandPage() {
         </div>
       )}
 
-      {/* Overview: the SBU's tasks at a glance. Each count opens those tasks. */}
+      {/* Overview: the SBU's tasks at a glance. Each number opens those tasks. */}
       {canManage && (
-        <ProgressRing
-          stats={stats}
-          title={`${brand.name} progress`}
-          subtitle={`${people.length} ${people.length === 1 ? "person" : "people"} · ${shownProjects.length} ${shownProjects.length === 1 ? "project" : "projects"}. Click a number to see those tasks.`}
-          linkFor={(key) => `/tasks?sbu=${id}${key === "all" ? "" : `&status=${key}`}`}
-        />
+        <div className="space-y-3">
+          <h3 className="font-semibold text-sm">Overview</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <StatTile label="People" value={people.length} href="#people" />
+            <StatTile label="Total tasks" value={stats.total} href={`/tasks?sbu=${id}`} />
+            <StatTile label="Pending" value={stats.pending} href={`/tasks?sbu=${id}&status=pending`} />
+            <StatTile label="In progress" value={stats.in_progress} className="text-status-in-progress" href={`/tasks?sbu=${id}&status=in_progress`} />
+            <StatTile label="Overdue" value={stats.overdue} className="text-status-overdue" href={`/tasks?sbu=${id}&status=overdue`} />
+            <StatTile label="Completed" value={stats.completed} className="text-status-completed" href={`/tasks?sbu=${id}&status=completed`}
+              hint={stats.total > 0 ? `${Math.round((stats.completed / stats.total) * 100)}% done` : undefined} />
+          </div>
+        </div>
       )}
 
       {/* Projects: click one to see its tasks */}
@@ -299,7 +304,7 @@ export default function BrandPage() {
 
       {/* People: click someone to see their tasks */}
       {canManage && (
-        <Section title="People" count={people.length}>
+        <Section id="people" title="People" count={people.length}>
           {people.length === 0 ? (
             <Empty icon={<Users size={28} className="opacity-30" />} text="Nobody is in this SBU yet. Use Invite member to add people." />
           ) : (
@@ -373,13 +378,26 @@ export default function BrandPage() {
   );
 }
 
+function StatTile({ label, value, className, hint, href }: {
+  label: string; value: number; className?: string; hint?: string; href: string;
+}) {
+  return (
+    <Link href={href} title={`See ${label.toLowerCase()}`}
+      className="bg-card border border-border rounded-xl p-4 hover:border-brand/40 transition-colors block">
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
+      <p className={cn("text-2xl font-bold mt-1 tabular-nums", className)}>{value}</p>
+      {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
+    </Link>
+  );
+}
+
 // A section whose list can be folded away
-function Section({ title, count, action, children }: {
-  title: string; count: number; action?: React.ReactNode; children: React.ReactNode;
+function Section({ id, title, count, action, children }: {
+  id?: string; title: string; count: number; action?: React.ReactNode; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <div className="space-y-3">
+    <div id={id} className="space-y-3 scroll-mt-4">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
           className="flex items-center gap-1.5 font-semibold text-sm hover:text-brand transition-colors">
