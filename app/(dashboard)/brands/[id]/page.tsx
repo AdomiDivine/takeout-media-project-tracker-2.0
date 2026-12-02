@@ -15,36 +15,10 @@ import InviteMemberDialog from "@/components/members/InviteMemberDialog";
 import { loadScope, canManageSbu, type Scope } from "@/lib/scope";
 import { fetchLeaders, type Leader } from "@/lib/sbu-leaders";
 import { cn } from "@/lib/utils";
-import type { Brand, Project, Task, User } from "@/types";
+import type { Brand, Project, User } from "@/types";
 import { PrivateTag } from "@/components/projects/PrivacyChoice";
+import { countTasks, Expandable, MiniCounts, ProjectThumb, TaskList, type RowTask } from "@/components/projects/project-rows";
 
-const STATUS_STYLE: Record<string, string> = {
-  scheduled: "text-muted-foreground",
-  pending: "text-muted-foreground",
-  in_progress: "text-status-in-progress",
-  completed: "text-status-completed",
-  overdue: "text-status-overdue",
-};
-
-// A task as /api/tasks/mine returns it (with its people and project)
-type SbuTask = Omit<Task, "members" | "project"> & {
-  members?: { user: User | null }[];
-  creator?: { id: string; name: string } | null;
-  project?: Project | null;
-};
-
-type Counts = { total: number; pending: number; in_progress: number; overdue: number; completed: number };
-
-function countTasks(tasks: SbuTask[]): Counts {
-  const counted = tasks.filter(t => t.status !== "scheduled"); // not started yet
-  return {
-    total: counted.length,
-    pending: counted.filter(t => t.status === "pending").length,
-    in_progress: counted.filter(t => t.status === "in_progress").length,
-    overdue: counted.filter(t => t.status === "overdue").length,
-    completed: counted.filter(t => t.status === "completed").length,
-  };
-}
 
 export default function BrandPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,7 +29,7 @@ export default function BrandPage() {
   const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
   const [projects, setProjects] = useState<Project[]>([]);
   const [people, setPeople] = useState<User[]>([]);
-  const [tasks, setTasks] = useState<SbuTask[]>([]);
+  const [tasks, setTasks] = useState<RowTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [editBrandOpen, setEditBrandOpen] = useState(false);
@@ -90,7 +64,7 @@ export default function BrandPage() {
       ]);
       const sbuPeople = (peopleData ?? []) as User[];
       const peopleIds = new Set(sbuPeople.map(p => p.id));
-      const all: SbuTask[] = tasksRes.ok ? await tasksRes.json() : [];
+      const all: RowTask[] = tasksRes.ok ? await tasksRes.json() : [];
       // This SBU's work: made by its people or with its people on it (whatever SBU the project is under)
       setPeople(sbuPeople);
       setTasks(all.filter(t =>
@@ -154,7 +128,7 @@ export default function BrandPage() {
     ...projects,
     ...[...otherProjects.values()].sort((a, b) => a.name.localeCompare(b.name)),
   ];
-  const nameOf = (t: SbuTask) => t.creator?.name ?? people.find(p => p.id === t.created_by)?.name ?? "";
+  const nameOf = (t: RowTask) => t.creator?.name ?? people.find(p => p.id === t.created_by)?.name ?? "";
 
   return (
     <div className="space-y-6">
@@ -268,11 +242,7 @@ export default function BrandPage() {
                     key={project.id}
                     head={
                       <>
-                        <div className="w-7 h-7 rounded-md bg-brand/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                          {project.avatar_url
-                            ? <img src={project.avatar_url} alt="" className="w-full h-full object-cover" />
-                            : <FolderOpen size={14} className="text-brand/60" />}
-                        </div>
+                        <ProjectThumb project={project} />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">{project.name}{project.is_private && <PrivateTag className="ml-1.5 align-middle" />}</p>
                           {fromOtherSbu ? (
@@ -408,58 +378,6 @@ function Section({ id, title, count, action, children }: {
         {action}
       </div>
       {open && children}
-    </div>
-  );
-}
-
-// A row that opens to show what's under it
-function Expandable({ head, children }: { head: React.ReactNode; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/20 transition-colors">
-        <ChevronDown size={14} className={cn("text-muted-foreground flex-shrink-0 transition-transform", !open && "-rotate-90")} />
-        {head}
-      </button>
-      {open && <div className="px-4 pb-3 pl-11">{children}</div>}
-    </div>
-  );
-}
-
-function MiniCounts({ c }: { c: Counts }) {
-  return (
-    <div className="hidden sm:flex items-center gap-3 text-[11px] tabular-nums flex-shrink-0">
-      <span className="text-muted-foreground">{c.total} tasks</span>
-      <span className="text-status-in-progress">{c.in_progress} active</span>
-      <span className="text-status-overdue">{c.overdue} overdue</span>
-      <span className="text-status-completed">{c.completed} done</span>
-    </div>
-  );
-}
-
-function TaskList({ tasks, nameOf, showProject = false, empty }: {
-  tasks: SbuTask[]; nameOf: (t: SbuTask) => string; showProject?: boolean; empty: string;
-}) {
-  if (tasks.length === 0) return empty ? <p className="text-xs text-muted-foreground px-1">{empty}</p> : null;
-  const sorted = [...tasks].sort((a, b) => a.deadline.localeCompare(b.deadline));
-  return (
-    <div className="rounded-lg border border-border/60 divide-y divide-border/40">
-      {sorted.map(task => (
-        <div key={task.id} className="flex items-center gap-3 px-3 py-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm truncate">{task.name}</p>
-            <p className="text-[11px] text-muted-foreground truncate">
-              {nameOf(task)}
-              {showProject && ` · ${task.project?.name ?? "No project"}`}
-            </p>
-          </div>
-          <p className="text-[11px] text-muted-foreground whitespace-nowrap">Due {format(new Date(task.deadline + "T00:00:00"), "MMM d")}</p>
-          <p className={cn("text-[11px] font-medium capitalize whitespace-nowrap w-20 text-right", STATUS_STYLE[task.status] ?? "text-muted-foreground")}>
-            {task.status.replace("_", " ")}
-          </p>
-        </div>
-      ))}
     </div>
   );
 }
