@@ -91,32 +91,31 @@ export default function AcceptInvitePage() {
       setResuming(true); // if a later step fails, trying again won't need the link
     }
 
-    // Supabase's login server sometimes times out here (the error then reads "{}"): try once more
-    let { data: updated, error: updateError } = await supabase.auth.updateUser({ password });
-    if (updateError && isServerHiccup(updateError)) {
-      console.error("[accept-invite] password save failed, retrying:", updateError.status, updateError.message);
-      await new Promise(r => setTimeout(r, 1500));
-      ({ data: updated, error: updateError } = await supabase.auth.updateUser({ password }));
-    }
-    if (updateError) {
-      console.error("[accept-invite] password save failed:", updateError.status, updateError.code, updateError.message);
-      setLoading(false);
-      setError(isServerHiccup(updateError)
-        ? "We couldn't save your password because the login server didn't respond. Your link still works: please press \"Create my account\" again in a minute."
-        : updateError.message);
-      return;
-    }
+    const { data: { user: me } } = await supabase.auth.getUser();
+    if (!me) { setLoading(false); setError("Your session ended. Open the link from your email again."); return; }
 
     // Save their role and photo on the profile
-    if (updated.user) await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", updated.user.id);
+    await supabase.from("users").update({ job_title: jobTitle.trim() }).eq("id", me.id);
     try { await uploadAvatarForCurrentUser(photo); } catch { /* they can add it later in Settings */ }
     if (isMemberInvite && gender) await saveMyGender(gender).catch(() => {});
     if (isMemberInvite && sbuId) await saveMySbu(sbuId).catch(() => {});
 
-    // Setup finished: let them into the app
-    const finish = await fetch("/api/account/finish-setup", { method: "POST" });
-    if (!finish.ok) { setLoading(false); setError("Your password is saved, but we couldn't finish setting up. Please try again."); return; }
-    await supabase.auth.refreshSession();
+    // Save the password and finish setup on our server (Supabase's browser call for
+    // this can time out after saving, which showed people a "{}" error)
+    const finish = await fetch("/api/account/finish-setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!finish.ok) {
+      const data = await finish.json().catch(() => ({}));
+      setLoading(false);
+      setError(data.error ?? "We couldn't finish setting up your account. Please try again.");
+      return;
+    }
+    // Pick up the "setup finished" mark; sign in again if the old session was ended
+    const { error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError && me.email) await supabase.auth.signInWithPassword({ email: me.email, password });
     setLoading(false);
 
     setDone(true);
@@ -209,10 +208,4 @@ export default function AcceptInvitePage() {
       </CardFooter>
     </Card>
   );
-}
-
-// A timeout or server error from Supabase's login server (not a problem with what they typed)
-function isServerHiccup(err: { status?: number; message?: string }) {
-  const msg = (err.message ?? "").trim();
-  return !msg || msg === "{}" || (err.status ?? 0) >= 500 || err.status === 0;
 }
