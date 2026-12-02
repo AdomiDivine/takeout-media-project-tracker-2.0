@@ -11,7 +11,8 @@ interface InviteMemberDialogProps {
   open: boolean;
   canInviteAdmins: boolean;
   onClose: () => void;
-  onInvited: () => void;
+  // Called after a successful invite; the dialog has already cleared itself
+  onInvited: (email: string) => void;
 }
 
 export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onInvited }: InviteMemberDialogProps) {
@@ -20,10 +21,9 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
   const [role, setRole] = useState<"member" | "admin">("member");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [sentTo, setSentTo] = useState("");
 
   function reset() {
-    setName(""); setEmail(""); setRole("member"); setError(""); setSentTo("");
+    setName(""); setEmail(""); setRole("member"); setError("");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -40,9 +40,9 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
       setError(data.error ?? "Failed to send invite");
       return;
     }
-    setSentTo(email.trim());
-    setName(""); setEmail(""); setRole("member");
-    onInvited();
+    const sentTo = email.trim();
+    reset();
+    onInvited(sentTo);
   }
 
   return (
@@ -78,12 +78,11 @@ export default function InviteMemberDialog({ open, canInviteAdmins, onClose, onI
           )}
 
           {error && <p className="text-sm text-status-overdue">{error}</p>}
-          {sentTo && !error && <p className="text-sm text-status-completed">Invite sent to {sentTo}.</p>}
 
           <div className="flex gap-2 pt-1">
             <Button type="button" variant="outline" className="flex-1" disabled={sending}
               onClick={() => { reset(); onClose(); }}>
-              {sentTo ? "Done" : "Cancel"}
+              Cancel
             </Button>
             <Button type="submit" className="flex-1 bg-brand hover:bg-brand/90 text-white" disabled={sending}>
               {sending ? "Sending…" : "Send invite"}

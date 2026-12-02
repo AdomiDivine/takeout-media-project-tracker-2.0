@@ -21,6 +21,13 @@ export default function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [viewerRole, setViewerRole] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
+  // "Invite sent to ..." note shown on the page for a few seconds after inviting
+  const [inviteSentTo, setInviteSentTo] = useState("");
+  useEffect(() => {
+    if (!inviteSentTo) return;
+    const t = setTimeout(() => setInviteSentTo(""), 6000);
+    return () => clearTimeout(t);
+  }, [inviteSentTo]);
   const [genders, setGenders] = useState<Record<string, Gender>>({});
   const [sbuNames, setSbuNames] = useState<Record<string, string>>({});
   const { statuses, refresh: refreshStatuses } = useUserStatuses();
@@ -114,6 +121,12 @@ export default function MembersPage() {
           </Button>
         )}
       </div>
+
+      {inviteSentTo && (
+        <div role="status" className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-sm text-green-400">
+          Invite sent to {inviteSentTo}.
+        </div>
+      )}
 
       <div className="bg-card border border-border rounded-xl overflow-x-auto">
         <div className="min-w-[960px]">
@@ -215,7 +228,7 @@ export default function MembersPage() {
         open={inviteOpen}
         canInviteAdmins={viewerRole === "super_admin"}
         onClose={() => setInviteOpen(false)}
-        onInvited={() => { fetchData(); refreshStatuses(); }}
+        onInvited={(email) => { setInviteOpen(false); setInviteSentTo(email); fetchData(); refreshStatuses(); }}
       />
     </div>
   );
