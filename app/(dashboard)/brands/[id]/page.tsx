@@ -241,6 +241,7 @@ export default function BrandPage() {
                 return (
                   <Expandable
                     key={project.id}
+                    href={`/projects/${project.id}`}
                     head={
                       <>
                         <ProjectThumb project={project} />

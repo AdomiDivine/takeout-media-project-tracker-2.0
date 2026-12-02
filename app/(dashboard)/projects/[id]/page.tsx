@@ -7,13 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { useTasks } from "@/lib/hooks/useTasks";
-import ProjectKanban from "@/components/projects/ProjectKanban";
+import ProjectTaskList from "@/components/projects/ProjectTaskList";
 import EditProjectModal from "@/components/projects/EditProjectModal";
 import { format } from "date-fns";
 import type { Project } from "@/types";
 import { loadScope } from "@/lib/scope";
 import { confirmAndDeleteProject } from "@/lib/projects";
-import { TaskList, type RowTask } from "@/components/projects/project-rows";
 import { PrivateTag } from "@/components/projects/PrivacyChoice";
 
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
@@ -37,7 +36,7 @@ export default function ProjectPage() {
   const [restoring, setRestoring] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [sbuIds, setSbuIds] = useState<string[]>([]);
-  const { tasks } = useTasks(id);
+  const { tasks, loading: tasksLoading, refetch } = useTasks(id);
 
   useEffect(() => {
     async function fetchProject() {
@@ -218,22 +217,8 @@ export default function ProjectPage() {
         <StatCard label="Overdue"      value={stats.overdue}     color="text-status-overdue" />
       </div>
 
-      {/* Tasks: the board while active; a plain read-only list once archived */}
-      {archived ? (
-        <div className="bg-card border border-border rounded-xl p-5 space-y-3">
-          <p className="text-sm font-semibold">Tasks <span className="text-muted-foreground font-normal">({tasks.length})</span></p>
-          <TaskList
-            tasks={tasks as unknown as RowTask[]}
-            nameOf={t => [t.creator?.name, ...(t.members ?? []).map(m => m.user?.name)]
-              .filter((n, i, all): n is string => !!n && all.indexOf(n) === i).join(", ")}
-            empty="No tasks in this project."
-          />
-        </div>
-      ) : (
-        <div className="bg-card border border-border rounded-xl p-5">
-          <ProjectKanban projectId={id} />
-        </div>
-      )}
+      {/* Tasks as a list (read-only once archived) */}
+      <ProjectTaskList projectId={id} tasks={tasks} loading={tasksLoading} onChanged={refetch} readOnly={archived} />
 
       <EditProjectModal
         open={editOpen}

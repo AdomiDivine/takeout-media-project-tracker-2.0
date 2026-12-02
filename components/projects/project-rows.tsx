@@ -4,6 +4,7 @@
 // project that opens to show its tasks.
 
 import { useState } from "react";
+import Link from "next/link";
 import { ChevronDown, FolderOpen } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -37,16 +38,31 @@ export function countTasks(tasks: RowTask[]): Counts {
   };
 }
 
-/** A row that opens to show what's under it */
-export function Expandable({ head, children }: { head: React.ReactNode; children: React.ReactNode }) {
+/**
+ * A row that opens to show what's under it. With href, clicking the row goes
+ * there and only the arrow opens it.
+ */
+export function Expandable({ head, href, children }: { head: React.ReactNode; href?: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const arrow = <ChevronDown size={14} className={cn("text-muted-foreground flex-shrink-0 transition-transform", !open && "-rotate-90")} />;
   return (
     <div>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/20 transition-colors">
-        <ChevronDown size={14} className={cn("text-muted-foreground flex-shrink-0 transition-transform", !open && "-rotate-90")} />
-        {head}
-      </button>
+      {href ? (
+        <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors">
+          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+            aria-label={open ? "Hide tasks" : "Show tasks"} title={open ? "Hide tasks" : "Show tasks"}
+            className="p-1 -m-1 rounded hover:bg-muted flex-shrink-0">
+            {arrow}
+          </button>
+          <Link href={href} className="flex flex-1 min-w-0 items-center gap-3">{head}</Link>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/20 transition-colors">
+          {arrow}
+          {head}
+        </button>
+      )}
       {open && <div className="px-4 pb-3 pl-11">{children}</div>}
     </div>
   );

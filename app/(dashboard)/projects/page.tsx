@@ -77,6 +77,7 @@ export default function ProjectsPage() {
             return (
               <Expandable
                 key={project.id}
+                href={`/projects/${project.id}`}
                 head={
                   <>
                     <ProjectThumb project={project} />
