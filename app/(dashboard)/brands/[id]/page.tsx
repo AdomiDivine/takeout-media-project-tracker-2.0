@@ -223,7 +223,8 @@ export default function BrandPage() {
         <Section
           title="Projects"
           count={shownProjects.length}
-          action={canManage && (
+          // Anyone in the SBU can add a project to it (like on All Projects)
+          action={canSeeInside && (
             <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => setNewProjectOpen(true)}>
               <Plus size={12} /> New project
             </Button>
