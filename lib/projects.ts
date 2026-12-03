@@ -18,7 +18,7 @@ export async function confirmAndDeleteProject(project: { id: string; name: strin
   const supabase = createClient();
   const { data, error } = await supabase.from("projects").delete().eq("id", project.id).select("id");
   if (error || !data || data.length === 0) {
-    window.alert(error?.message ?? "You can't delete this project. Only super admins, its SBU's leaders and the person who created it can.");
+    window.alert(error?.message ?? "You can't delete this project. Only super admins and its SBU's leaders can.");
     return false;
   }
   logActivity({ action: `Deleted project "${project.name}"` });

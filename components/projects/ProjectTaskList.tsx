@@ -33,12 +33,14 @@ type ListTask = Omit<Task, "members"> & {
 };
 
 // A project's tasks as a list. Click a task to open it. Read-only for archived projects.
-export default function ProjectTaskList({ projectId, tasks, loading, onChanged, readOnly = false }: {
+export default function ProjectTaskList({ projectId, tasks, loading, onChanged, readOnly = false, canOpen }: {
   projectId: string;
   tasks: Task[];
   loading: boolean;
   onChanged: () => void;
   readOnly?: boolean;
+  /** Which tasks can be opened (default: all) */
+  canOpen?: (task: Task) => boolean;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [newTaskOpen, setNewTaskOpen] = useState(false);
@@ -87,12 +89,13 @@ export default function ProjectTaskList({ projectId, tasks, loading, onChanged, 
               .filter((n, i, all): n is string => !!n && all.indexOf(n) === i);
             const due = new Date(task.deadline + "T00:00:00");
             const dueSoon = (isPast(due) || isToday(due)) && task.status !== "completed";
+            const opens = !readOnly && (!canOpen || canOpen(task as unknown as Task));
             return (
               <div
                 key={task.id}
-                onClick={readOnly ? undefined : () => setEditTask(task as unknown as Task)}
+                onClick={opens ? () => setEditTask(task as unknown as Task) : undefined}
                 className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3",
-                  !readOnly && "cursor-pointer hover:bg-muted/30 transition-colors")}
+                  opens && "cursor-pointer hover:bg-muted/30 transition-colors")}
               >
                 <div className="min-w-0 flex-1 basis-60">
                   <p className="text-sm font-medium truncate">{task.name}</p>

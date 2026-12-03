@@ -12,6 +12,8 @@ import { createClient } from "@/lib/supabase/client";
 import { logActivity } from "@/lib/activity";
 import type { Brand, User } from "@/types";
 import { PrivacyChoice } from "@/components/projects/PrivacyChoice";
+import { ProjectManagerPicker } from "@/components/projects/ProjectManagerPicker";
+import { loadScope, type Scope } from "@/lib/scope";
 
 interface NewProjectModalProps {
   open: boolean;
@@ -29,6 +31,7 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
   const [isPrivate, setIsPrivate] = useState(false);
   const [members, setMembers] = useState<User[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,12 +41,15 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
     setBrandId(defaultBrandId ?? "");
     async function fetchData() {
       const supabase = createClient();
-      const [{ data: membersData }, { data: brandsData }] = await Promise.all([
+      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: membersData }, { data: brandsData }, myScope] = await Promise.all([
         supabase.from("users").select("*").order("name"),
         supabase.from("brands").select("*").order("name"),
+        user ? loadScope(supabase, user.id) : Promise.resolve(null),
       ]);
       if (membersData) setMembers(membersData as User[]);
       if (brandsData) setBrands(brandsData as Brand[]);
+      setScope(myScope);
     }
     fetchData();
   }, [open, defaultBrandId]);
@@ -56,6 +62,12 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
   // Only projects under a sensitive SBU (Operations, Finance) can be private
   const sbu = brands.find(b => b.id === brandId);
   const canBePrivate = !!sbu?.private_projects;
+  // Only super admins, and the SBU's leaders for its projects, pick a project manager
+  const canPickManager = !!scope && (scope.isSuperAdmin || (scope.role === "admin" && !!brandId && scope.sbuIds.includes(brandId)));
+  const privateSbuId = canBePrivate && isPrivate ? brandId : null;
+  // Drop a choice that no longer fits (e.g. the project was made private)
+  const managerId = canPickManager && members.some(u => u.id === teamLeadId && u.role === "member" && (!privateSbuId || u.brand_id === privateSbuId))
+    ? teamLeadId : "";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,7 +81,7 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
       name,
       description: description || null,
       created_by: user.id,
-      team_lead_id: teamLeadId || null,
+      team_lead_id: managerId || null,
       avatar_url: avatarUrl || null,
       brand_id: brandId || null,
       ...(canBePrivate && isPrivate ? { is_private: true } : {}),
@@ -146,23 +158,9 @@ export default function NewProjectModal({ open, onClose, onCreated, defaultBrand
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="team-lead">Team Lead <span className="text-muted-foreground">(optional)</span></Label>
-  
-          <Select value={teamLeadId || "none"} onValueChange={(v) => v && setTeamLeadId(v === "none" ? "" : v)}>
-              <SelectTrigger id="team-lead" className="w-full">
-                <SelectValue placeholder="No team lead">
-                  {teamLeadId ? members.find(m => m.id === teamLeadId)?.name : "No team lead"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— No team lead —</SelectItem>
-                {members.map(m => (
-                  <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {canPickManager && (
+            <ProjectManagerPicker id="team-lead" users={members} value={managerId} onChange={setTeamLeadId} privateSbuId={privateSbuId} />
+          )}
 
           {error && <p className="text-sm text-status-overdue">{error}</p>}
 

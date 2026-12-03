@@ -73,7 +73,7 @@ export default function ProjectsPage() {
         <div className="bg-card border border-border rounded-xl divide-y divide-border/50">
           {projects.map(project => {
             const pTasks = tasks.filter(t => t.project_id === project.id);
-            const details = [project.brand?.name, project.team_lead?.name && `Lead: ${project.team_lead.name}`].filter(Boolean).join(" · ");
+            const details = [project.brand?.name, project.team_lead?.name && `Project manager: ${project.team_lead.name}`].filter(Boolean).join(" · ");
             return (
               <Expandable
                 key={project.id}

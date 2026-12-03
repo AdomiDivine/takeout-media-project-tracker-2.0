@@ -60,10 +60,11 @@ export default function ProjectPage() {
   // Super admins manage every project; admins the ones in SBUs they manage
   const isAdminRole = userRole === "super_admin"
     || (userRole === "admin" && !!project?.brand_id && sbuIds.includes(project.brand_id));
-  const isProjectLead = project?.team_lead_id === userId;
+  // Edit / archive / restore: the project's admins and its project manager
+  const isProjectLead = !!userId && project?.team_lead_id === userId;
   const canManage = isAdminRole || isProjectLead;
-  // Delete / restore: super admins, the SBU's leaders and whoever created it (same as the database rules)
-  const canDelete = isAdminRole || (!!userId && project?.created_by === userId);
+  // Delete: super admins and the SBU's leaders only (same as the database rules)
+  const canDelete = isAdminRole;
   // Archived projects are read-only until they're restored
   const archived = project?.status === "archived";
 
@@ -157,7 +158,7 @@ export default function ProjectPage() {
               <p className="text-sm text-muted-foreground leading-relaxed">{project.description}</p>
             )}
             <p className="text-xs text-muted-foreground pt-1">
-              {(project as any).team_lead?.name && `Lead: ${(project as any).team_lead.name} · `}
+              {(project as any).team_lead?.name && `Project manager: ${(project as any).team_lead.name} · `}
               Created {format(new Date(project.created_at), "MMM d, yyyy")}
             </p>
           </div>
@@ -170,7 +171,7 @@ export default function ProjectPage() {
                 Active
               </Badge>
             )}
-            {archived && canDelete && (
+            {archived && canManage && (
               <Button size="sm" className="gap-1.5 text-xs h-7 bg-brand hover:bg-brand/90 text-white"
                 disabled={restoring} onClick={handleRestore}>
                 <RotateCcw size={12} />
@@ -218,7 +219,10 @@ export default function ProjectPage() {
       </div>
 
       {/* Tasks as a list (read-only once archived) */}
-      <ProjectTaskList projectId={id} tasks={tasks} loading={tasksLoading} onChanged={refetch} readOnly={archived} />
+      <ProjectTaskList projectId={id} tasks={tasks} loading={tasksLoading} onChanged={refetch} readOnly={archived}
+        // A project manager sees every task here, but only opens the ones they're on
+        canOpen={(t) => ["super_admin", "admin"].includes(userRole) || t.created_by === userId
+          || ((t as unknown as { members?: { user?: { id: string } | null }[] }).members ?? []).some(m => m.user?.id === userId)} />
 
       <EditProjectModal
         open={editOpen}

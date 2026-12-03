@@ -38,11 +38,13 @@ export async function taskAccess(taskId: string | null | undefined): Promise<Acc
   const isCreator = task.created_by === user.id;
   const isOnIt = (task.members ?? []).some(m => m.user?.id === user.id);
   const adminInScope = scope.isAdmin && taskInScope(scope, task);
+  // Project managers see every task in their project (but can't change who is on it)
+  const managesProject = !!task.project?.team_lead_id && task.project.team_lead_id === user.id;
   // A private project's tasks never reach anyone outside its SBU
   const projectVisible = canSeeProject(scope, task.project);
   return {
     supabase, userId: user.id, scope,
-    canSee: projectVisible && (isCreator || isOnIt || adminInScope),
+    canSee: projectVisible && (isCreator || isOnIt || adminInScope || managesProject),
     canManage: projectVisible && (isCreator || adminInScope),
     project: (task.project as Access["project"]) ?? null,
   };

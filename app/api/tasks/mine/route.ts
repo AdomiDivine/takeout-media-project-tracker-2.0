@@ -29,6 +29,13 @@ export async function GET(req: NextRequest) {
     const scope = await loadScope(supabase, user.id);
     const isAdmin = scope.isAdmin;
 
+    // A project's manager sees every task in it (on that project's page)
+    let managesProject = false;
+    if (projectId) {
+      const { data: proj } = await supabase.from("projects").select("team_lead_id").eq("id", projectId).maybeSingle();
+      managesProject = !!proj?.team_lead_id && proj.team_lead_id === user.id;
+    }
+
     let query = supabase
       .from("tasks")
       .select("*, members:task_members(user:users(*)), project:projects(*), creator:users!created_by(id,name)")
@@ -39,8 +46,8 @@ export async function GET(req: NextRequest) {
       query = query.eq("project_id", projectId);
     }
 
-    // Non-admins only see tasks they created or are assigned to
-    if (!isAdmin) {
+    // Non-admins only see tasks they created or are assigned to (except their own project's page)
+    if (!isAdmin && !managesProject) {
       const { data: assignments } = await supabase
         .from("task_members")
         .select("task_id")
@@ -66,7 +73,7 @@ export async function GET(req: NextRequest) {
     // Admins only see their SBUs (plus tasks they're on). Nobody sees someone else's
     // scheduled task: only the people on it, until its start date.
     const visible = withoutOthersScheduled(
-      isAdmin ? allowed.filter(t => taskInScope(scope, t)) : allowed,
+      isAdmin && !managesProject ? allowed.filter(t => taskInScope(scope, t)) : allowed,
       user.id,
     );
     return NextResponse.json(visible);

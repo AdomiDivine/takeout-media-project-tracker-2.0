@@ -8,14 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import type { Project } from "@/types";
-import { loadScope, projectInScope, canManageProject, type Scope } from "@/lib/scope";
+import { loadScope, projectInScope, canEditProject, canDeleteProject, type Scope } from "@/lib/scope";
 import { confirmAndDeleteProject } from "@/lib/projects";
 
 export default function ArchivePage() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [userRole, setUserRole] = useState("");
+  const [, setUserRole] = useState("");
   const [restoring, setRestoring] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope | null>(null);
@@ -56,7 +56,8 @@ export default function ArchivePage() {
     setRestoring(null);
   }
 
-  const canRestore = ["super_admin", "admin"].includes(userRole);
+  // Restore: the project's admins and its project manager. Delete: super admins and its SBU's leaders.
+  const canRestore = (project: Project) => !!scope && canEditProject(scope, project);
 
   if (loading) {
     return (
@@ -93,14 +94,14 @@ export default function ArchivePage() {
               <div>
                 <p className="font-semibold text-sm">{project.name}</p>
                 {(project as any).team_lead?.name && (
-                  <p className="text-xs text-muted-foreground mt-0.5">Lead: {(project as any).team_lead.name}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Project manager: {(project as any).team_lead.name}</p>
                 )}
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Created {format(new Date(project.created_at), "MMM d, yyyy")}
                 </p>
               </div>
 
-              {canRestore && (
+              {canRestore(project) && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -112,7 +113,7 @@ export default function ArchivePage() {
                   {restoring === project.id ? "Restoring…" : "Restore project"}
                 </Button>
               )}
-              {scope && canManageProject(scope, project) && (
+              {scope && canDeleteProject(scope, project) && (
                 <Button
                   size="sm"
                   variant="outline"

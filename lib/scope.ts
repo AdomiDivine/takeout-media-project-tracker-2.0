@@ -58,7 +58,7 @@ export function canManageSbu(scope: Scope, sbuId: string | null | undefined) {
 /** A task as returned with its project and members joined */
 interface ScopedTask {
   created_by: string;
-  project?: { brand_id?: string | null; is_private?: boolean | null; created_by?: string | null } | null;
+  project?: { brand_id?: string | null; is_private?: boolean | null; created_by?: string | null; team_lead_id?: string | null } | null;
   members?: { user?: { id: string } | null }[] | null;
 }
 
@@ -97,18 +97,25 @@ export function projectInScope(
 /** Private projects (migration 038) are only visible inside their SBU, to its leaders and to super admins */
 export function canSeeProject(
   scope: Scope,
-  project: { is_private?: boolean | null; brand_id?: string | null; created_by?: string | null } | null | undefined,
+  project: { is_private?: boolean | null; brand_id?: string | null; created_by?: string | null; team_lead_id?: string | null } | null | undefined,
 ) {
   if (!project || !project.is_private) return true;
-  if (scope.isSuperAdmin || project.created_by === scope.userId) return true;
+  if (scope.isSuperAdmin || project.created_by === scope.userId || project.team_lead_id === scope.userId) return true;
   return !!project.brand_id && (project.brand_id === scope.ownSbuId || scope.sbuIds.includes(project.brand_id));
 }
 
-/**
- * Can edit, archive, restore or delete a project (matches the database rules):
- * super admins any project, admins the projects of SBUs they lead, anyone the projects they created.
- */
-export function canManageProject(scope: Scope, project: { brand_id?: string | null; created_by?: string | null }) {
-  if (scope.isSuperAdmin || project.created_by === scope.userId) return true;
+/** Super admins, or the leaders of the project's SBU (they also pick its project manager) */
+export function isAdminForProject(scope: Scope, project: { brand_id?: string | null }) {
+  if (scope.isSuperAdmin) return true;
   return scope.role === "admin" && !!project.brand_id && scope.sbuIds.includes(project.brand_id);
+}
+
+/** Edit, archive or restore a project: its admins and its project manager (matches the database rules) */
+export function canEditProject(scope: Scope, project: { brand_id?: string | null; team_lead_id?: string | null }) {
+  return isAdminForProject(scope, project) || (!!project.team_lead_id && project.team_lead_id === scope.userId);
+}
+
+/** Delete a project: super admins and the leaders of its SBU only */
+export function canDeleteProject(scope: Scope, project: { brand_id?: string | null }) {
+  return isAdminForProject(scope, project);
 }

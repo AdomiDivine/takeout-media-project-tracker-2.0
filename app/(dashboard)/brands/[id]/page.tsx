@@ -252,7 +252,7 @@ export default function BrandPage() {
                               {project.brand_id && sbuNames[project.brand_id] ? `${sbuNames[project.brand_id]} project` : "Another SBU's project"} · {brand.name}&apos;s tasks only
                             </p>
                           ) : (project as any).team_lead?.name && (
-                            <p className="text-[11px] text-muted-foreground truncate">Lead: {(project as any).team_lead.name}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">Project manager: {(project as any).team_lead.name}</p>
                           )}
                         </div>
                         {canManage && <MiniCounts c={c} />}

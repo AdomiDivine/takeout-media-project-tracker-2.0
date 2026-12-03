@@ -11,6 +11,8 @@ import ImageUpload from "@/components/ui/image-upload";
 import { createClient } from "@/lib/supabase/client";
 import type { Brand, Project, ProjectStatus, User } from "@/types";
 import { PrivacyChoice } from "@/components/projects/PrivacyChoice";
+import { ProjectManagerPicker } from "@/components/projects/ProjectManagerPicker";
+import { loadScope, type Scope } from "@/lib/scope";
 
 const PROJECT_STATUSES = [
   { value: "active",    label: "Active" },
@@ -35,6 +37,7 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
   const [isPrivate, setIsPrivate] = useState(false);
   const [members, setMembers] = useState<User[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [scope, setScope] = useState<Scope | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,12 +54,15 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
 
     async function fetchData() {
       const supabase = createClient();
-      const [{ data: membersData }, { data: brandsData }] = await Promise.all([
+      const { data: { user } } = await supabase.auth.getUser();
+      const [{ data: membersData }, { data: brandsData }, myScope] = await Promise.all([
         supabase.from("users").select("*").order("name"),
         supabase.from("brands").select("*").order("name"),
+        user ? loadScope(supabase, user.id) : Promise.resolve(null),
       ]);
       if (membersData) setMembers(membersData as User[]);
       if (brandsData) setBrands(brandsData as Brand[]);
+      setScope(myScope);
     }
     fetchData();
   }, [project, open]);
@@ -64,6 +70,12 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
   // Only projects under a sensitive SBU (Operations, Finance) can be private
   const sbu = brands.find(b => b.id === brandId);
   const canBePrivate = !!sbu?.private_projects;
+  // Super admins and the SBU's leaders change the SBU, privacy and manager; project managers edit the rest
+  const isAdminFor = !!scope && !!project && (scope.isSuperAdmin
+    || (scope.role === "admin" && !!project.brand_id && scope.sbuIds.includes(project.brand_id)));
+  const privateSbuId = canBePrivate && isPrivate ? brandId : null;
+  const managerId = members.some(u => u.id === teamLeadId && u.role === "member" && (!privateSbuId || u.brand_id === privateSbuId))
+    ? teamLeadId : "";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,12 +88,14 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
       .update({
         name,
         description: description || null,
-        team_lead_id: teamLeadId || null,
         avatar_url: avatarUrl || null,
-        brand_id: brandId || null,
         status,
-        // Moving it out of a sensitive SBU makes it public again
-        ...(project && "is_private" in project ? { is_private: canBePrivate && isPrivate } : {}),
+        ...(isAdminFor ? {
+          team_lead_id: managerId || null,
+          brand_id: brandId || null,
+          // Moving it out of a sensitive SBU makes it public again
+          ...(project && "is_private" in project ? { is_private: canBePrivate && isPrivate } : {}),
+        } : {}),
       })
       .eq("id", project.id)
       .select("*, team_lead:users!team_lead_id(name)")
@@ -133,8 +147,8 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
 
           <div className="space-y-2">
             <Label htmlFor="edit-proj-brand">SBU <span className="text-muted-foreground">(optional)</span></Label>
-            <Select value={brandId || "none"} onValueChange={(v) => setBrandId(!v || v === "none" ? "" : v)}>
-              <SelectTrigger id="edit-proj-brand" className="w-full">
+            <Select value={brandId || "none"} onValueChange={(v) => setBrandId(!v || v === "none" ? "" : v)} disabled={!isAdminFor}>
+              <SelectTrigger id="edit-proj-brand" className="w-full" disabled={!isAdminFor}>
                 <SelectValue placeholder="No SBU">
                   {brandId ? brands.find(b => b.id === brandId)?.name : "No SBU"}
                 </SelectValue>
@@ -148,7 +162,7 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
             </Select>
           </div>
 
-          {canBePrivate && sbu && (
+          {canBePrivate && sbu && isAdminFor && (
             <div className="space-y-2">
               <Label>Who can see it</Label>
               <PrivacyChoice value={isPrivate} onChange={setIsPrivate} sbuName={sbu.name} />
@@ -169,23 +183,9 @@ export default function EditProjectModal({ open, project, onClose, onUpdated }: 
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="edit-team-lead">Team Lead <span className="text-muted-foreground">(optional)</span></Label>
-           <Select value={teamLeadId || "none"} onValueChange={(v) => v && setTeamLeadId(v === "none" ? "" : v)}
->
-              <SelectTrigger id="edit-team-lead" className="w-full">
-                <SelectValue placeholder="No team lead">
-                  {teamLeadId ? members.find(m => m.id === teamLeadId)?.name : "No team lead"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— No team lead —</SelectItem>
-                {members.map(m => (
-                  <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {isAdminFor && (
+            <ProjectManagerPicker id="edit-team-lead" users={members} value={managerId} onChange={setTeamLeadId} privateSbuId={privateSbuId} />
+          )}
 
           {error && <p className="text-sm text-status-overdue">{error}</p>}
 
