@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import type { Project, TaskPriority, TaskStatus, User } from "@/types";
 import { initialStatusFor, SCHEDULED } from "@/lib/task-scheduling";
 import { loadScope, canSeePerson } from "@/lib/scope";
 import { ProjectSearch } from "@/components/projects/ProjectSearch";
+import { suggestProjects } from "@/lib/project-suggest";
 
 const todayStr = () => format(new Date(), "yyyy-MM-dd");
 
@@ -37,6 +38,8 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [projects, setProjects] = useState<(Project & { brand?: { name: string } | null })[]>([]);
   const [triedSubmit, setTriedSubmit] = useState(false);
+  // Projects this person filed tasks under most recently (newest first)
+  const [recentProjectIds, setRecentProjectIds] = useState<string[]>([]);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [assignedMembers, setAssignedMembers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,6 +70,12 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
           (profile?.role === "super_admin" || u.role === "member") && (!scope || canSeePerson(scope, u.id))));
       }
       if (proj) setProjects(proj as Project[]);
+      if (user && !defaultProjectId) {
+        const { data: mine } = await supabase.from("tasks").select("project_id")
+          .eq("created_by", user.id).not("project_id", "is", null)
+          .order("created_at", { ascending: false }).limit(60);
+        setRecentProjectIds([...new Set((mine ?? []).map(t => t.project_id as string))]);
+      }
       if (profile) {
         setUserRole(profile.role);
         let optional = profile.role === "super_admin";
@@ -86,6 +95,13 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
     !proj?.is_private || u.brand_id === proj.brand_id;
   const assignable = allUsers.filter(allowedOn(selectedProject));
 
+  // Suggestions under the Project box: projects whose name matches the task name, then recent ones
+  const matchedProjects = useMemo(() => suggestProjects(name, projects, 3), [name, projects]);
+  const recentProjects = useMemo(() => recentProjectIds
+    .map(id => projects.find(p => p.id === id))
+    .filter((p): p is (typeof projects)[number] => !!p && !matchedProjects.some(m => m.id === p.id))
+    .slice(0, 4), [recentProjectIds, projects, matchedProjects]);
+
   function chooseProject(id: string) {
     setProjectId(id);
     const proj = projects.find(p => p.id === id);
@@ -95,6 +111,7 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
   function reset() {
     setName(""); setDescription(""); setProjectId(""); setStartDate(todayStr()); setDeadline(todayStr()); setPriority("medium");
     setBlocker(""); setAttachmentUrl(""); setAssignedMembers([]); setError(""); setTriedSubmit(false);
+    setRecentProjectIds([]);
     setUserRole("");
   }
 
@@ -193,6 +210,28 @@ export default function NewTaskModal({ open, defaultStatus = "pending", defaultP
               </Label>
               <ProjectSearch id="project" projects={projects} value={projectId} onChange={chooseProject}
                 optional={projectOptional} invalid={triedSubmit && !projectId && !projectOptional} />
+              {!projectId && (
+                <div className="space-y-1.5 pt-0.5">
+                  {[
+                    { label: "Matches your task:", items: matchedProjects },
+                    { label: "Recent:", items: recentProjects },
+                  ].filter(row => row.items.length > 0).map(row => (
+                    <div key={row.label} className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">{row.label}</span>
+                      {row.items.map(p => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => chooseProject(p.id)}
+                          className="text-[11px] px-2 py-0.5 rounded-full bg-brand/10 text-brand hover:bg-brand/20 transition-colors"
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
