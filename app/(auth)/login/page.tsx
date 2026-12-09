@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +12,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 const DEACTIVATED_MESSAGE = "This account has been deactivated. Contact an admin if you think this is a mistake.";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -48,8 +46,20 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/dashboard");
-    router.refresh();
+    // Some phone browsers (inside WhatsApp/Instagram, data-saving browsers, cookies blocked)
+    // don't keep the sign-in, so the app would just send them back here without a word
+    if (!document.cookie.includes("-auth-token")) {
+      setError(
+        "You signed in, but this browser didn't keep it, so the app can't open. " +
+        "Open tm-slate.vercel.app in Chrome or Safari (not inside WhatsApp, Instagram or a data-saving browser), " +
+        "make sure cookies are allowed and you're not in private mode, then sign in again."
+      );
+      setLoading(false);
+      return;
+    }
+
+    // A full page load, so the app sees the new sign-in straight away
+    window.location.assign("/dashboard");
   }
 
   return (
