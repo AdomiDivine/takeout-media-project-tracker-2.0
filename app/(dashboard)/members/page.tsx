@@ -13,6 +13,7 @@ import { withoutScheduled } from "@/lib/task-scheduling";
 import { fetchGenders, genderLabel, type Gender } from "@/lib/gender";
 import type { User } from "@/types";
 import { loadScope, canSeePerson, type Scope } from "@/lib/scope";
+import { copyInviteLink, COPY_LINK_HINT } from "@/lib/copy-invite-link";
 
 type Counts = { total: number; in_progress: number; overdue: number; completed: number };
 
@@ -54,6 +55,17 @@ Their invite link will stop working and they'll be removed from the team list. Y
     if (res.ok) { setMembers(prev => prev.filter(x => x.id !== m.id)); return; }
     const data = await res.json().catch(() => ({}));
     window.alert(data.error ?? "Couldn't cancel the invite. Please try again.");
+  }
+
+  // Copy invite link: for when the email isn't arriving
+  const [copying, setCopying] = useState<string | null>(null);
+  const [copied, setCopied] = useState<Set<string>>(new Set());
+  async function copyLink(e: React.MouseEvent, m: User) {
+    e.preventDefault(); e.stopPropagation(); // the row is a link to their profile
+    setCopying(m.id);
+    const ok = await copyInviteLink(m);
+    setCopying(null);
+    if (ok) setCopied(prev => new Set(prev).add(m.id));
   }
 
   async function resendInvite(e: React.MouseEvent, m: User) {
@@ -219,7 +231,7 @@ Their invite link will stop working and they'll be removed from the team list. Y
                 {status?.pending_invite && !deactivated ? (
                   <div className="min-w-0">
                     <p className="text-xs text-muted-foreground truncate">Invite not accepted</p>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2">
                       {resent.has(m.id) ? (
                         <p className="text-[11px] text-status-completed">New link sent</p>
                       ) : (
@@ -228,6 +240,11 @@ Their invite link will stop working and they'll be removed from the team list. Y
                           {resending === m.id ? "Sending…" : "Resend"}
                         </button>
                       )}
+                      <button type="button" onClick={(e) => copyLink(e, m)} disabled={copying === m.id || cancelling === m.id}
+                        title={COPY_LINK_HINT}
+                        className={copied.has(m.id) ? "text-[11px] text-status-completed" : "text-[11px] text-brand hover:underline disabled:opacity-60"}>
+                        {copying === m.id ? "Copying…" : copied.has(m.id) ? "Link copied" : "Copy link"}
+                      </button>
                       <button type="button" onClick={(e) => cancelInvite(e, m)} disabled={resending === m.id || cancelling === m.id}
                         className="text-[11px] text-muted-foreground hover:text-status-overdue hover:underline disabled:opacity-60">
                         {cancelling === m.id ? "Cancelling…" : "Cancel"}

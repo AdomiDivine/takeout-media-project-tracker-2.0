@@ -20,6 +20,7 @@ import SessionsSection from "@/components/settings/SessionsSection";
 import { cn } from "@/lib/utils";
 import { fetchGenders, GENDER_OPTIONS, saveMyGender, type Gender } from "@/lib/gender";
 import { loadScope, canSeePerson } from "@/lib/scope";
+import { copyInviteLink, COPY_LINK_HINT } from "@/lib/copy-invite-link";
 import { fetchSbus, type Sbu } from "@/lib/sbu";
 import { SbuSelect } from "@/components/ui/sbu-select";
 import type { User } from "@/types";
@@ -307,6 +308,15 @@ Their invite link will stop working and they'll be removed from the team list. Y
     window.alert(data.error ?? "Couldn't cancel the invite. Please try again.");
   }
 
+  const [copying, setCopying] = useState<string | null>(null);
+  const [copied, setCopied] = useState<Set<string>>(new Set());
+  async function handleCopyLink(member: User) {
+    setCopying(member.id);
+    const ok = await copyInviteLink(member);
+    setCopying(null);
+    if (ok) setCopied(prev => new Set(prev).add(member.id));
+  }
+
   async function handleResendInvite(member: User) {
     setResending(member.id);
     const res = await fetch("/api/users/resend-invite", {
@@ -565,6 +575,10 @@ Their invite link will stop working and they'll be removed from the team list. Y
                             {resending === member.id ? "Sending…" : "Resend invite"}
                           </Button>
                         )}
+                        <Button type="button" variant="outline" size="sm" className="h-7 text-xs" title={COPY_LINK_HINT}
+                          disabled={copying === member.id || cancelling === member.id} onClick={() => handleCopyLink(member)}>
+                          {copying === member.id ? "Copying…" : copied.has(member.id) ? "Link copied ✓" : "Copy invite link"}
+                        </Button>
                         <Button type="button" variant="outline" size="sm" className="h-7 text-xs text-status-overdue hover:text-status-overdue"
                           disabled={resending === member.id || cancelling === member.id} onClick={() => handleCancelInvite(member)}>
                           {cancelling === member.id ? "Cancelling…" : "Cancel invite"}
