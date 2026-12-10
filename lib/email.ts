@@ -26,7 +26,9 @@ export async function sendEmail({
   const transporter = createTransporter();
 
   const info = await transporter.sendMail({
-    from: `"TM Workroom" <${process.env.GMAIL_USER}>`,
+    // Sender name matches the Gmail account it comes from: a branded name on a
+    // personal Gmail address looks like phishing to spam filters
+    from: `"Adomidivine" <${process.env.GMAIL_USER}>`,
     to,
     subject,
     html,
