@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
+import { appUrl } from "@/lib/app-url";
 import { isNotificationEnabled } from "@/lib/notification-prefs";
 import { format } from "date-fns";
 
@@ -166,7 +167,7 @@ export async function POST(req: NextRequest) {
         <!-- CTA Button -->
         <tr>
           <td style="padding:0 40px 36px;" align="center">
-            <a href="https://tm-slate.vercel.app"
+            <a href="${appUrl(req.nextUrl.origin)}"
                style="display:inline-block;background:linear-gradient(135deg,#e8460a,#ff6b35);color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 36px;border-radius:10px;letter-spacing:0.3px;">
               Open TM Workroom →
             </a>

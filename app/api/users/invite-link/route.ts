@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient as createUserClient } from "@/lib/supabase/server";
 import { pendingInviteFor, freshInviteLink } from "@/lib/invite-link";
+import { appUrl } from "@/lib/app-url";
 
 // POST { userId } — make a fresh invite link and give it to the admin to send
 // themselves (e.g. on WhatsApp) when the invite email isn't arriving.
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
     if (check instanceof NextResponse) return check;
     const { target } = check;
 
-    const link = await freshInviteLink(supabase, target, req.nextUrl.origin);
+    const link = await freshInviteLink(supabase, target, appUrl(req.nextUrl.origin));
     if ("error" in link) return NextResponse.json({ error: link.error }, { status: 500 });
 
     await supabase.from("activity_log").insert({

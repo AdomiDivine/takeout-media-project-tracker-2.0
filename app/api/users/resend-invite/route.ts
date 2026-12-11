@@ -4,6 +4,7 @@ import { createClient as createUserClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
 import { inviteEmail } from "@/lib/invite-email";
 import { pendingInviteFor, freshInviteLink } from "@/lib/invite-link";
+import { appUrl } from "@/lib/app-url";
 
 // POST { userId } — email a fresh invite link to someone who hasn't finished joining
 // (their old link expired, was already used, or got lost).
@@ -24,14 +25,14 @@ export async function POST(req: NextRequest) {
     if (check instanceof NextResponse) return check;
     const { caller, target } = check;
 
-    const link = await freshInviteLink(supabase, target, req.nextUrl.origin);
+    const link = await freshInviteLink(supabase, target, appUrl(req.nextUrl.origin));
     if ("error" in link) return NextResponse.json({ error: link.error }, { status: 500 });
 
     try {
       await sendEmail({ to: target.email, ...inviteEmail({ name: target.name, inviterName: caller?.name ?? null, acceptUrl: link.url, resend: true }) });
     } catch (mailErr) {
       console.error("[users/resend-invite] email failed", mailErr);
-      return NextResponse.json({ error: "Couldn't send the email. Check the Gmail settings and try again." }, { status: 500 });
+      return NextResponse.json({ error: "Couldn't send the email. Check the email settings in Vercel and try again." }, { status: 500 });
     }
 
     await supabase.from("activity_log").insert({

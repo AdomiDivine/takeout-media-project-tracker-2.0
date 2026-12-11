@@ -4,6 +4,7 @@ import { createClient as createUserClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
 import { inviteEmail } from "@/lib/invite-email";
 import { loadScope } from "@/lib/scope";
+import { appUrl } from "@/lib/app-url";
 
 // POST { email, name, role, sbuId? } — invite someone to TM Workroom.
 // Admins can invite members into the SBU(s) they manage; super admins can invite
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
     await supabase.auth.admin.updateUserById(link.user.id, { app_metadata: { setup_pending: true } });
 
     // member=1 tells the page to ask for gender (admins aren't asked)
-    const acceptUrl = `${req.nextUrl.origin}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}`
+    const acceptUrl = `${appUrl(req.nextUrl.origin)}/accept-invite?token_hash=${encodeURIComponent(link.properties.hashed_token)}`
       + (role === "member" ? "&member=1" : "")
       + (sbuId ? "&placed=1" : ""); // already in an SBU: don't ask them to pick one
     try {
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
       // Don't leave a half-created account behind if the email couldn't be sent
       console.error("[users/invite] email failed", mailErr);
       await supabase.auth.admin.deleteUser(link.user.id);
-      return NextResponse.json({ error: "Couldn't send the invite email. Check the Gmail settings and try again." }, { status: 500 });
+      return NextResponse.json({ error: "Couldn't send the invite email. Check the email settings in Vercel and try again." }, { status: 500 });
     }
 
     await supabase.from("activity_log").insert({

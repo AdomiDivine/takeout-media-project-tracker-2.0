@@ -51,7 +51,7 @@ export default function LoginPage() {
     if (!document.cookie.includes("-auth-token")) {
       setError(
         "You signed in, but this browser didn't keep it, so the app can't open. " +
-        "Open tm-slate.vercel.app in Chrome or Safari (not inside WhatsApp, Instagram or a data-saving browser), " +
+        `Open ${window.location.host} in Chrome or Safari (not inside WhatsApp, Instagram or a data-saving browser), ` +
         "make sure cookies are allowed and you're not in private mode, then sign in again."
       );
       setLoading(false);
